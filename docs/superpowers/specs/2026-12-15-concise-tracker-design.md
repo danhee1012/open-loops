@@ -28,6 +28,7 @@ The list lives on disk, so `/clear`, compaction, and restarts never lose it.
 - Items survive `/clear`, compaction, session restarts, and machine reboots.
 - Installable by anyone from a public GitHub repo with one command.
 - Zero runtime dependencies beyond Node.js (18+).
+- Works on macOS and Linux.
 
 ## Non-goals (v1)
 
@@ -38,11 +39,13 @@ The list lives on disk, so `/clear`, compaction, and restarts never lose it.
 - Multiple users, accounts, or sharing.
 - Editing an item's text in the page.
 - Support for agents other than Claude Code.
+- Windows support.
 
 ## Anti-goals
 
 - The page becoming another wall of text. Items are short by construction.
-- Project material leaving the machine. Nothing is uploaded anywhere.
+- Project material leaving the machine. The tracker itself uploads nothing
+  and makes no network requests.
 - Silent loss: an answer the person gave that never reaches the AI, or an item
   that disappears without being answered or dismissed.
 
@@ -93,8 +96,9 @@ The repo is a Claude Code plugin that is also its own marketplace:
 .claude-plugin/plugin.json
 .claude-plugin/marketplace.json
 skills/concise-tracker/SKILL.md
+skills/open/SKILL.md
 hooks/hooks.json
-bin/tracker.js            CLI entry
+bin/tracker               executable shim (shebang, CommonJS, imports src/cli.js)
 src/store.js              item files: create, read, update
 src/artifacts.js          snapshot and type detection
 src/server.js             HTTP server and JSON API
@@ -104,9 +108,17 @@ web/index.html, app.js, style.css
 test/
 ```
 
-Install: `/plugin marketplace add danhee1012/concise-tracker`, then
-`/plugin install concise-tracker`. Installing brings the skill and the hooks
-together, so there is no manual settings edit.
+Install in one command: `/plugin install danhee1012/concise-tracker`
+(older Claude Code: `/plugin marketplace add danhee1012/concise-tracker`, then
+`/plugin install concise-tracker@concise-tracker`). Installing brings the skill
+and the hooks together, so there is no manual settings edit.
+
+`marketplace.json`: name `concise-tracker`, owner name `danhee1012`, one
+plugin with `"source": "./"`. Licence: MIT. No email addresses anywhere.
+
+Publishing is part of the work: the last step creates the public repo
+`danhee1012/concise-tracker` and pushes. Commits use the GitHub noreply
+address already configured in the local repo.
 
 Language: plain JavaScript on Node 18+, ES modules, no npm dependencies, no
 build step. Tests use the built-in `node:test`.
@@ -148,8 +160,15 @@ Limits that keep it concise: title up to 120 characters, detail up to 600,
 up to 6 options, up to 8 artifacts, 10 MB per artifact. The CLI rejects
 anything over, with a message saying what to shorten.
 
-`project` is the git repo's top-level folder name when inside a repo,
-otherwise the folder name of the working directory.
+`project` is, in order: the `--project` flag if given; the git repo's
+top-level folder name when the working directory is inside a repo; otherwise
+the folder name of the working directory. The skill tells the AI to pass
+`--project` when it is working on a named project from a parent folder (for
+example a session launched from the home directory).
+
+`cwd` is the git top-level when inside a repo, otherwise the working directory
+at add time. `sessionId` comes from `CLAUDE_CODE_SESSION_ID` when present,
+otherwise empty.
 
 ### Status lifecycle
 
@@ -172,14 +191,20 @@ Each artifact is one of:
 - a URL: stored as a link, opened in a new tab;
 - inline text given on the command line (for a diff or a snippet).
 
-Rendering by type: images inline; HTML in a sandboxed iframe with scripts
-allowed but no access to the tracker page or its API; markdown rendered; diffs
+HTML artifacts may load remote resources (mock-ups commonly use CDN fonts and
+styles). They are served with a `Content-Security-Policy: sandbox
+allow-scripts` header and shown in a sandboxed iframe without same-origin, so
+they cannot read the tracker page, call its API, or see other artifacts.
+
+Rendering by type: images inline; HTML in the sandboxed iframe; markdown
+rendered; diffs
 with added and removed lines coloured; other text as monospace; anything else
 as a download link.
 
 ### CLI
 
-`tracker` (run by the AI through Bash; the plugin puts `bin/` on PATH):
+`tracker` (run by the AI through Bash; the plugin puts `bin/` on the Bash
+tool's PATH, so the executable must be named `tracker` with no extension):
 
 ```
 tracker add --kind confirm --title "…" [--detail "…"] [--option "…"]…
@@ -190,6 +215,7 @@ tracker done <id> […]                 mark handled
 tracker open                          start the server if needed, open the page
 tracker serve [--port N]              run the server in the foreground
 tracker stop                          stop the background server
+tracker hook prompt|session           hook entry points (read JSON on stdin)
 ```
 
 `add` prints the new id and the page URL, starts the server in the background
@@ -208,6 +234,9 @@ connected (so it does not spawn a tab per item).
 - API: `GET /api/items`, `POST /api/items/:id/answer`,
   `POST /api/items/:id/dismiss`, `POST /api/items/:id/reopen`,
   `POST /api/history/clear`, `GET /artifacts/:id/:file`.
+- Plugin updates move the plugin folder. The server records its version in
+  `server.json`; when the CLI finds a running server from a different version
+  or a folder that no longer exists, it stops it and starts a fresh one.
 - The page polls `/api/items` every 2 seconds and tells the server it is
   connected, which is how `add` knows whether a tab is open.
 
@@ -229,6 +258,9 @@ docs-site
 Answered, waiting for Claude (1)
   ✓ Rename the config file?  → Approve                  [Undo]
 
+Delivered, Claude is working on it (1)
+  ✓ Keep the old API route?  → Reject
+
 History (5)  ▸
 ```
 
@@ -242,29 +274,55 @@ History (5)  ▸
 
 ### Hooks
 
+Hook commands in `hooks/hooks.json` call the script by full path, because
+hook processes do not get the plugin's `bin/` on PATH:
+`node "${CLAUDE_PLUGIN_ROOT}/bin/tracker" hook prompt`.
+
 `UserPromptSubmit`: runs `tracker hook prompt`. It reads the hook's JSON input
-for the working directory, finds `answered` and newly `dismissed` items whose
-`cwd` matches, prints them as a short block the AI sees, and marks them
-`delivered`. Prints nothing when there is nothing, so it costs no tokens.
+(`cwd`, `session_id`), finds matching `answered` and newly `dismissed` items,
+prints them as a short block the AI sees, and then marks them `delivered`
+(only after the output has been written). Prints nothing when there is
+nothing, so it costs no tokens.
 
 ```
 [concise-tracker] 2 responses from the user:
-- k3f9x2 "Approve shop tab layout?" → APPROVE — note: "make tabs wider"
-- p8w1aa "Which auth provider?" → Supabase
+- k3f9x2 [storefront] "Approve shop tab layout?" → APPROVE — note: "make tabs wider"
+- p8w1aa [docs-site] "Which auth provider?" → Supabase
 Act on these, then run: tracker done k3f9x2 p8w1aa
 ```
 
-`SessionStart` (startup, resume, clear, compact): runs `tracker hook session`.
-Prints a one-line summary of this project's open and delivered-but-not-done
-items, so a fresh or cleared session knows what is outstanding. Prints
-nothing when there are none.
+Hook output over 10,000 characters is cut off by Claude Code, so reply text in
+the page is limited to 2,000 characters and the hook delivers at most as many
+items as fit in 8,000 characters per turn; the rest stay `answered` and go out
+on the next turn.
 
-Matching is by working directory, not session id, on purpose: after `/clear`
-or a restart the new session must still receive the answers. If two sessions
-share a directory, whichever takes the next turn receives them.
+`SessionStart` (startup, resume, clear, compact, fork): runs
+`tracker hook session`. Prints a one-line-per-item summary of matching open
+and delivered-but-not-done items, so a fresh or cleared session knows what is
+outstanding. Prints nothing when there are none.
+
+Matching rule (same for both hooks and for `tracker list` without `--all`).
+An item matches a session when any of these holds:
+
+1. the item's `sessionId` equals the hook's `session_id`;
+2. the item's `cwd` is the session directory or inside it;
+3. the session directory is inside the item's `cwd`.
+
+The session directory is `CLAUDE_PROJECT_DIR` (the launch folder) when set,
+and the hook's `cwd` is checked as well. This is deliberately not an exact
+match: the AI may `cd` between adding an item and the next prompt, and after
+`/clear` or a restart a new session must still receive the answers. A session
+launched from a parent folder (such as the home directory) therefore receives
+answers for every project under it. If two sessions both match, whichever
+takes the next turn receives the answer; the delivered block names the
+project so the receiving session can tell what it belongs to.
+
+Delivery is not shown in the terminal, so the page is where the person sees
+it: the item moves from "Answered, waiting for Claude" to "Delivered".
 
 Both hooks must never block or fail a prompt: any error exits 0 and writes to
-a log file in the store.
+a log file in the store. They do only local file reads and finish well inside
+the 30-second hook timeout.
 
 ### The skill
 
@@ -279,7 +337,8 @@ a log file in the store.
 - When responses arrive, act on them and run `tracker done`.
 - A single trivial question mid-conversation can stay in chat.
 
-The plugin also ships a `/concise-tracker` command that opens the page.
+The plugin also ships a second skill, `/concise-tracker:open`, that opens the
+page (plugin commands are always prefixed with the plugin name).
 
 ### Error handling
 
@@ -294,6 +353,8 @@ The plugin also ships a `/concise-tracker` command that opens the page.
 
 - Unit: store (create, update, concurrent writes, limits), artifact type
   detection, hook output formatting, argument parsing.
+- Matching rule: same session, item below session folder, session below item
+  folder, unrelated folders, and after a simulated `/clear` (new session id).
 - Integration: the HTTP API against a temp store, including Host and Origin
   rejection and path traversal; the CLI end to end against a temp store.
 - End to end: add via CLI, answer via HTTP, deliver via hook, mark done — the
