@@ -1,7 +1,7 @@
 # Concise Tracker — Design
 
 Date: 2026-12-15
-Status: awaiting approval
+Status: approved 2026-12-16
 
 ## Intent and why
 
@@ -78,7 +78,9 @@ later.
 
 ## Decisions made with the person
 
-- Name: `concise-tracker`.
+- Name: `concise-tracker` for now. The person may rename it before the public
+  repo is created, so the name is defined in one place (plugin manifest plus
+  one constants module) and never hard-coded elsewhere.
 - Public GitHub repo, grown feature by feature.
 - Items must not be cleared by `/clear`.
 - The page lists items needing confirmation, an answer, or feedback, with
