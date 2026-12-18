@@ -232,7 +232,7 @@ test('a wrong method on a known path returns 405', async (t) => {
 test('status reports whether a page polled recently', async (t) => {
   const { port } = await start(t);
   const before = (await call(port, 'GET', '/api/status')).json();
-  assert.deepEqual(before, { app: 'concise-tracker', version: '9.9.9', pageConnected: false });
+  assert.deepEqual(before, { app: 'concise-tracker', version: '9.9.9', pageConnected: false, pid: process.pid });
   await call(port, 'GET', '/api/items');
   assert.equal((await call(port, 'GET', '/api/status')).json().pageConnected, true);
 });

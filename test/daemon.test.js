@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import net from 'node:net';
+import path from 'node:path';
+import { tmpDir } from './helpers.js';
+import { PLUGIN_ROOT, readVersion } from '../src/paths.js';
+import {
+  readServerInfo, fetchStatus, isHealthy, ensureServer, stopServer, runServer, openBrowser,
+} from '../src/daemon.js';
+
+async function setup(t) {
+  const root = await tmpDir();
+  t.after(() => stopServer(root));
+  return { root, options: { version: await readVersion(), pluginRoot: PLUGIN_ROOT, port: 0 } };
+}
+
+function listenOn(server) {
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+}
+
+const serverFile = (root) => path.join(root, 'server.json');
+
+test('ensureServer starts a server, records it, and reuses it on the second call', async (t) => {
+  const { root, options } = await setup(t);
+  const first = await ensureServer(root, options);
+  const second = await ensureServer(root, options);
+  assert.equal(first.started, true);
+  assert.equal(second.started, false);
+  assert.equal(second.port, first.port);
+  assert.equal(first.url, `http://localhost:${first.port}`);
+  const info = await readServerInfo(root);
+  assert.equal(info.port, first.port);
+  assert.equal(info.version, options.version);
+  assert.equal((await fetchStatus(first.port)).app, 'concise-tracker');
+});
+
+test('a server record pointing at a dead process is replaced', async (t) => {
+  const { root, options } = await setup(t);
+  const closed = net.createServer();
+  const deadPort = await listenOn(closed);
+  await new Promise((resolve) => closed.close(resolve));
+  await fs.writeFile(serverFile(root), JSON.stringify({ pid: 999999, port: deadPort, version: options.version, pluginRoot: PLUGIN_ROOT }));
+  const result = await ensureServer(root, options);
+  assert.equal(result.started, true);
+  assert.equal((await fetchStatus(result.port)).app, 'concise-tracker');
+});
+
+test('a record whose port is held by another program is replaced', async (t) => {
+  const { root, options } = await setup(t);
+  const other = http.createServer((req, res) => { res.writeHead(404); res.end('nope'); });
+  const port = await listenOn(other);
+  t.after(() => other.close());
+  await fs.writeFile(serverFile(root), JSON.stringify({ pid: process.pid, port, version: options.version, pluginRoot: PLUGIN_ROOT }));
+  assert.equal(await isHealthy({ pid: process.pid, port }), false);
+  const result = await ensureServer(root, options);
+  assert.equal(result.started, true);
+  assert.notEqual(result.port, port);
+});
+
+test('a busy default port falls through to the next one', async (t) => {
+  const { root, options } = await setup(t);
+  const blocker = net.createServer();
+  const busyPort = await listenOn(blocker);
+  t.after(() => blocker.close());
+  const result = await ensureServer(root, { ...options, port: busyPort });
+  assert.notEqual(result.port, busyPort);
+  assert.ok(result.port > busyPort && result.port <= busyPort + 20);
+});
+
+test('a version mismatch restarts the server', async (t) => {
+  const { root, options } = await setup(t);
+  const first = await ensureServer(root, options);
+  const second = await ensureServer(root, { ...options, version: '0.0.0-other' });
+  assert.equal(second.started, true);
+  assert.notEqual((await readServerInfo(root)).pid, first.pid);
+});
+
+test('a server started from a folder that no longer exists is restarted', async (t) => {
+  const { root, options } = await setup(t);
+  await ensureServer(root, options);
+  const info = await readServerInfo(root);
+  await fs.writeFile(serverFile(root), JSON.stringify({ ...info, pluginRoot: path.join(root, 'gone') }));
+  assert.equal((await ensureServer(root, options)).started, true);
+});
+
+test('stopServer stops it and removes server.json', async (t) => {
+  const { root, options } = await setup(t);
+  const { port } = await ensureServer(root, options);
+  assert.equal(await stopServer(root), true);
+  assert.equal(await readServerInfo(root), null);
+  assert.equal(await fetchStatus(port), null);
+  assert.equal(await stopServer(root), false);
+});
+
+test('runServer listens on localhost and records itself', async (t) => {
+  const root = await tmpDir();
+  const { server, info } = await runServer(root, { port: 0, version: '1.2.3', pluginRoot: PLUGIN_ROOT });
+  t.after(() => { server.close(); server.closeAllConnections?.(); });
+  assert.equal(server.address().address, '127.0.0.1');
+  assert.equal(info.pid, process.pid);
+  assert.deepEqual(await readServerInfo(root), info);
+  assert.equal(await isHealthy(info), true);
+  assert.equal(await isHealthy({ ...info, pid: info.pid + 1 }), false);
+});
+
+test('readServerInfo returns null for a missing or corrupt record', async () => {
+  const root = await tmpDir();
+  assert.equal(await readServerInfo(root), null);
+  await fs.writeFile(serverFile(root), '{oops');
+  assert.equal(await readServerInfo(root), null);
+});
+
+test('openBrowser does nothing when opening is switched off', () => {
+  assert.equal(openBrowser('http://localhost:1', { CONCISE_TRACKER_NO_OPEN: '1' }), false);
+});
