@@ -4,7 +4,7 @@ import {
 
 const POLL_MS = 2000;
 const KIND_LABELS = { confirm: 'Confirm', question: 'Question', feedback: 'Feedback' };
-const TEXT_TYPES = ['markdown', 'diff', 'text'];
+const WEB_LINK = /^https?:\/\//i;
 
 // View state that must survive a re-render: half-typed replies, open artifacts, notices.
 const view = {
@@ -94,7 +94,7 @@ function replyBox(item, placeholder) {
 }
 
 function syncSendButton(item) {
-  const button = document.querySelector(`[data-send="${item.id}"]`);
+  const button = document.querySelector(`[data-send="${CSS.escape(item.id)}"]`);
   if (button) button.disabled = !canSend(item);
 }
 
@@ -181,6 +181,7 @@ function artifactPanel(item, artifact, index) {
 
 function artifactChip(item, artifact, index) {
   if (artifact.type === 'link') {
+    if (!WEB_LINK.test(String(artifact.url))) return h('span', { class: 'chip', text: artifact.name });
     return h('a', { class: 'chip', href: artifact.url, target: '_blank', rel: 'noopener noreferrer', text: artifact.name });
   }
   if (artifact.type === 'file') {

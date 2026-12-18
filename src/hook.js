@@ -5,6 +5,8 @@ import { listItems, markDelivered } from './store.js';
 import { matchesSession } from './match.js';
 
 const TAG = `[${APP_NAME}]`;
+// Includes NEL (U+0085) and the separators some readers treat as line breaks.
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 
 export const STANDING_INSTRUCTION = [
   `${TAG} Active. When you need a confirmation, a decision, or`,
@@ -35,7 +37,11 @@ export function parseHookInput(stdinText, env, fallbackCwd) {
 
 /** Keeps user text on one line and stops it from closing the surrounding quotes. */
 function clean(text) {
-  return String(text ?? '').replace(/\s+/g, ' ').replace(/"/g, "'").trim();
+  return String(text ?? '')
+    .replace(CONTROL_CHARS, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/"/g, "'")
+    .trim();
 }
 
 function describeAnswer(item) {

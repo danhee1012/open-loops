@@ -121,7 +121,7 @@ export async function readItem(root, id) {
 async function readItemFile(root, fileName) {
   try {
     const item = JSON.parse(await fs.readFile(path.join(itemsDir(root), fileName), 'utf8'));
-    return item && typeof item.id === 'string' && typeof item.status === 'string' ? item : null;
+    return item && ID_PATTERN.test(String(item.id)) && typeof item.status === 'string' ? item : null;
   } catch {
     return null;
   }

@@ -13,14 +13,19 @@ const START_TIMEOUT_MS = 5000;
 const STOP_TIMEOUT_MS = 3000;
 const POLL_INTERVAL_MS = 50;
 
+const MAX_PORT = 65535;
+
 const serverFile = (root) => path.join(root, 'server.json');
+const isPort = (value) => Number.isInteger(value) && value > 0 && value <= MAX_PORT;
+// Pids 0, 1 and negatives would signal a process group, init, or every process the user owns.
+const isSafePid = (value) => Number.isInteger(value) && value > 1;
 const pageUrl = (port) => `http://localhost:${port}`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function readServerInfo(root) {
   try {
     const info = JSON.parse(await fs.readFile(serverFile(root), 'utf8'));
-    return info && Number.isInteger(info.port) && Number.isInteger(info.pid) ? info : null;
+    return info && isPort(info.port) && isSafePid(info.pid) ? info : null;
   } catch {
     return null;
   }

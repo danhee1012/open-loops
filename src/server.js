@@ -11,8 +11,12 @@ import { resolveArtifact, detectType } from './artifacts.js';
 const MAX_BODY_BYTES = 64 * 1024;
 const HARD_BODY_BYTES = 1024 * 1024;
 const PAGE_SEEN_WINDOW_MS = 6000;
-const SANDBOX_POLICY = 'sandbox allow-scripts';
-const PAGE_POLICY = "default-src 'self'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'none'";
+const REQUEST_TIMEOUT_MS = 15000;
+// Artifacts may only be framed by the tracker page; the page itself may not be framed at all,
+// so another website cannot overlay it and trick the user into clicking Approve.
+const SANDBOX_POLICY = "sandbox allow-scripts; frame-ancestors 'self'";
+const PAGE_POLICY = "default-src 'self'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+const ARTIFACT_FRAMING = Object.freeze({ 'X-Frame-Options': 'SAMEORIGIN' });
 const GENERIC_ERROR = 'Something went wrong. See server.log in the tracker folder.';
 
 const STATIC_FILES = Object.freeze({
@@ -39,7 +43,11 @@ class HttpError extends Error {
   }
 }
 
-const COMMON_HEADERS = Object.freeze({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+const COMMON_HEADERS = Object.freeze({
+  'X-Content-Type-Options': 'nosniff',
+  'Cache-Control': 'no-store',
+  'X-Frame-Options': 'DENY',
+});
 
 function send(res, status, headers, body) {
   res.writeHead(status, { ...COMMON_HEADERS, ...headers });
@@ -82,6 +90,7 @@ function readBody(req) {
       else if (size <= MAX_BODY_BYTES) chunks.push(chunk);
     });
     req.on('error', reject);
+    req.on('close', () => reject(new HttpError(400, 'The request was cut off.')));
     req.on('end', () => {
       if (size > MAX_BODY_BYTES) reject(new HttpError(413, 'That is too much text to send.'));
       else resolve(Buffer.concat(chunks).toString('utf8'));
@@ -187,7 +196,7 @@ function buildRoutes({ root, webDir, version }) {
         const file = decodeSegment(rawFile);
         const resolved = file === null ? null : resolveArtifact(root, id, file);
         if (!resolved) throw new NotFoundError('No such artifact.');
-        send(res, 200, artifactHeaders(file), await fs.readFile(resolved));
+        send(res, 200, { ...artifactHeaders(file), ...ARTIFACT_FRAMING }, await fs.readFile(resolved));
       },
     },
   ];
@@ -223,7 +232,7 @@ async function logError(root, error) {
 export function createServer({ root, webDir, version }) {
   const routes = buildRoutes({ root, webDir, version });
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       checkHost(req);
       const pathname = String(req.url).split('?')[0];
@@ -237,4 +246,6 @@ export function createServer({ root, webDir, version }) {
       else sendJson(res, status, { error: status === 500 ? GENERIC_ERROR : error.message });
     }
   });
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  return server;
 }
