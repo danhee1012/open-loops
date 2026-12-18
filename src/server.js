@@ -161,7 +161,7 @@ function buildRoutes({ root, webDir, version }) {
       matches: pattern(/^\/api\/status$/),
       handle: async (req, res) => {
         const pageConnected = Date.now() - state.pageSeenAt < PAGE_SEEN_WINDOW_MS;
-        sendJson(res, 200, { app: APP_NAME, version, pageConnected });
+        sendJson(res, 200, { app: APP_NAME, version, pageConnected, pid: process.pid });
       },
     },
     {

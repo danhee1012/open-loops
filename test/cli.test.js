@@ -79,7 +79,8 @@ test('add with a missing artifact exits 1, names the path, and leaves no item be
   assert.equal(code, 1);
   assert.ok(err.join('\n').includes(path.join(cwd, 'missing.png')));
   assert.equal((await listItems(root)).items.length, 0);
-  await assert.rejects(fs.readdir(path.join(root, 'artifacts')).then((names) => assert.deepEqual(names, [], 'left over') ?? Promise.reject(new Error('empty'))));
+  const leftovers = await fs.readdir(path.join(root, 'artifacts')).catch(() => []);
+  assert.deepEqual(leftovers, []);
 });
 
 test('add without --kind or --title exits 1 with usage', async () => {

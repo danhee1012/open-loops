@@ -1,0 +1,278 @@
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { KINDS, STATUS, storeRoot } from './constants.js';
+import { PLUGIN_ROOT, readVersion } from './paths.js';
+import {
+  ValidationError, validateNewItem, createItem, listItems, markDone, newId,
+} from './store.js';
+import {
+  parseArtifactArg, parseTextArtifactArg, snapshotArtifacts, removeArtifacts,
+} from './artifacts.js';
+import { matchesSession } from './match.js';
+import { runHook } from './hook.js';
+import {
+  ensureServer, stopServer, runServer, removeRecordOnExit, fetchStatus, openBrowser,
+} from './daemon.js';
+
+const execFileAsync = promisify(execFile);
+const STDIN_TIMEOUT_MS = 2000;
+const HOOK_KINDS = ['prompt', 'session'];
+
+const BOOLEAN_FLAGS = ['all', 'json', 'help', 'version'];
+const REPEATED_FLAGS = ['option', 'artifact', 'text-artifact'];
+const VALUE_FLAGS = ['kind', 'title', 'detail', 'project', 'port'];
+
+const HELP = `Usage:
+  tracker add --kind ${KINDS.join('|')} --title "..." [--detail "..."] [--project name]
+              [--option "..."]... [--artifact <path|url>]... [--text-artifact name=text]...
+  tracker list [--all] [--json]     open items for this folder (or every project)
+  tracker pending [--json]          answered items not yet delivered
+  tracker done <id>...              mark items as handled
+  tracker open                      start the page if needed and open it
+  tracker serve [--port N]          run the page server in the foreground
+  tracker stop                      stop the background page server
+  tracker hook prompt|session       hook entry points (read JSON on stdin)
+  tracker --version | --help`;
+
+class UsageError extends Error {}
+
+function readFlag(token, next) {
+  const [name, inline] = token.slice(2).split(/=(.*)/s);
+  if (BOOLEAN_FLAGS.includes(name)) return { name, value: true, used: 0 };
+  if (!REPEATED_FLAGS.includes(name) && !VALUE_FLAGS.includes(name)) {
+    throw new UsageError(`Unknown option --${name}.`);
+  }
+  if (inline !== undefined) return { name, value: inline, used: 0 };
+  if (next === undefined) throw new UsageError(`--${name} needs a value.`);
+  return { name, value: next, used: 1 };
+}
+
+export function parseArgs(argv) {
+  const flags = Object.fromEntries(REPEATED_FLAGS.map((name) => [name, []]));
+  const positionals = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (!token.startsWith('--')) {
+      positionals.push(token);
+      continue;
+    }
+    const { name, value, used } = readFlag(token, argv[index + 1]);
+    if (REPEATED_FLAGS.includes(name)) flags[name] = [...flags[name], value];
+    else flags[name] = value;
+    index += used;
+  }
+  const [command, ...rest] = positionals;
+  return { command, flags, positionals: rest };
+}
+
+async function gitTopLevel(cwd) {
+  try {
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd });
+    return stdout.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function resolveProject(cwd, flagValue) {
+  const base = (await gitTopLevel(cwd)) ?? cwd;
+  return { project: flagValue || path.basename(base), cwd: base };
+}
+
+function portFrom(flags, env) {
+  const raw = flags.port ?? env.CONCISE_TRACKER_PORT;
+  if (raw === undefined || raw === '') return undefined;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`Not a valid port: ${raw}`);
+  return port;
+}
+
+async function startPage(context) {
+  const { root, flags, io } = context;
+  return ensureServer(root, {
+    version: await readVersion(),
+    pluginRoot: PLUGIN_ROOT,
+    port: portFrom(flags, io.env),
+  });
+}
+
+/** Starts the page if needed and opens a tab only when none is already showing it. */
+async function pageLine(context) {
+  if (context.io.env.CONCISE_TRACKER_NO_SERVER) return 'not started (run: tracker open)';
+  try {
+    const { url, port } = await startPage(context);
+    const status = await fetchStatus(port);
+    if (!status?.pageConnected) openBrowser(url, context.io.env);
+    return url;
+  } catch (error) {
+    return `not started (${error.message})`;
+  }
+}
+
+async function cmdAdd(context) {
+  const { root, flags, io } = context;
+  if (!flags.kind || !flags.title) {
+    throw new UsageError(`tracker add --kind ${KINDS.join('|')} --title "..." are both required.`);
+  }
+  const specs = [
+    ...flags.artifact.map(parseArtifactArg),
+    ...flags['text-artifact'].map(parseTextArtifactArg),
+  ];
+  const fields = { kind: flags.kind, title: flags.title, detail: flags.detail, options: flags.option };
+  validateNewItem({ ...fields, artifacts: specs });
+  const id = newId();
+  const artifacts = await snapshotArtifacts(root, id, specs, io.cwd);
+  try {
+    const location = await resolveProject(io.cwd, flags.project);
+    const sessionId = io.env.CLAUDE_CODE_SESSION_ID ?? '';
+    const item = await createItem(root, { ...fields, ...location, id, artifacts, sessionId });
+    io.out(`Added ${item.id}: ${item.title}`);
+  } catch (error) {
+    await removeArtifacts(root, id);
+    throw error;
+  }
+  io.out(`Page: ${await pageLine(context)}`);
+  return 0;
+}
+
+function sessionFor(io) {
+  const dirs = [io.cwd, io.env.CLAUDE_PROJECT_DIR].filter(Boolean);
+  return { sessionId: io.env.CLAUDE_CODE_SESSION_ID ?? '', dirs };
+}
+
+function printItems(items, flags, io) {
+  if (flags.json) {
+    io.out(JSON.stringify(items, null, 2));
+    return;
+  }
+  if (items.length === 0) {
+    io.out('No open items.');
+    return;
+  }
+  for (const item of items) {
+    io.out(`${item.id}  ${item.status.padEnd(9)}  [${item.project}]  ${item.title}`);
+  }
+}
+
+async function selectItems({ root, flags, io }, keep) {
+  const { items } = await listItems(root);
+  const session = sessionFor(io);
+  return items.filter((item) => keep(item) && (flags.all || matchesSession(item, session)));
+}
+
+async function cmdList(context) {
+  const finished = [STATUS.DONE, STATUS.DISMISSED];
+  printItems(await selectItems(context, (item) => !finished.includes(item.status)), context.flags, context.io);
+  return 0;
+}
+
+async function cmdPending(context) {
+  printItems(await selectItems(context, (item) => item.status === STATUS.ANSWERED), context.flags, context.io);
+  return 0;
+}
+
+async function cmdDone({ root, positionals, io }) {
+  if (positionals.length === 0) throw new UsageError('tracker done needs at least one item id.');
+  const { done, missing } = await markDone(root, positionals);
+  if (done.length > 0) io.out(`Done: ${done.join(' ')}`);
+  if (missing.length > 0) io.err(`No such item: ${missing.join(' ')}`);
+  return missing.length > 0 ? 1 : 0;
+}
+
+async function cmdOpen(context) {
+  const { url } = await startPage(context);
+  openBrowser(url, context.io.env);
+  context.io.out(url);
+  return 0;
+}
+
+async function cmdServe({ root, flags, io }) {
+  const options = { version: await readVersion(), pluginRoot: PLUGIN_ROOT };
+  const port = portFrom(flags, io.env);
+  const { info } = await runServer(root, port === undefined ? options : { ...options, port });
+  removeRecordOnExit(root);
+  io.out(`Serving on http://localhost:${info.port}`);
+  return new Promise(() => {});
+}
+
+async function cmdStop({ root, io }) {
+  io.out((await stopServer(root)) ? 'Stopped.' : 'Not running.');
+  return 0;
+}
+
+async function cmdHook({ root, positionals, io }) {
+  const [kind] = positionals;
+  if (!HOOK_KINDS.includes(kind)) return 0;
+  const stdinText = await io.readStdin().catch(() => '');
+  await runHook(kind, { root, stdinText, env: io.env, cwd: io.cwd, write: io.out });
+  return 0;
+}
+
+const COMMANDS = Object.freeze({
+  add: cmdAdd,
+  list: cmdList,
+  pending: cmdPending,
+  done: cmdDone,
+  open: cmdOpen,
+  serve: cmdServe,
+  stop: cmdStop,
+  hook: cmdHook,
+});
+
+function readProcessStdin() {
+  const stream = process.stdin;
+  if (stream.isTTY) return Promise.resolve('');
+  return new Promise((resolve) => {
+    let text = '';
+    const finish = () => {
+      clearTimeout(timer);
+      stream.pause();
+      stream.unref?.();
+      resolve(text);
+    };
+    const timer = setTimeout(finish, STDIN_TIMEOUT_MS);
+    stream.setEncoding('utf8');
+    stream.on('data', (chunk) => { text += chunk; });
+    stream.on('end', finish);
+    stream.on('error', finish);
+  });
+}
+
+function defaultIo() {
+  return {
+    out: (text) => process.stdout.write(`${text}\n`),
+    err: (text) => process.stderr.write(`${text}\n`),
+    readStdin: readProcessStdin,
+    env: process.env,
+    cwd: process.cwd(),
+  };
+}
+
+async function dispatch(argv, io) {
+  const { command, flags, positionals } = parseArgs(argv);
+  if (flags.version) {
+    io.out(await readVersion());
+    return 0;
+  }
+  if (flags.help || command === undefined || command === 'help') {
+    io.out(HELP);
+    return 0;
+  }
+  const handler = COMMANDS[command];
+  if (!handler) throw new UsageError(`Unknown command: ${command}\n\n${HELP}`);
+  return handler({ root: storeRoot(io.env), flags, positionals, io });
+}
+
+/** Runs one command and returns the process exit code. Expected errors print without a stack. */
+export async function main(argv, io = defaultIo()) {
+  const isHook = argv[0] === 'hook';
+  try {
+    return await dispatch(argv, io);
+  } catch (error) {
+    if (isHook) return 0;
+    const expected = error instanceof UsageError || error instanceof ValidationError;
+    io.err(expected ? error.message : `Unexpected error: ${error.message}`);
+    return 1;
+  }
+}

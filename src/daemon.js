@@ -1,0 +1,179 @@
+import fs from 'node:fs/promises';
+import { existsSync, unlinkSync } from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { APP_NAME, DEFAULT_PORT } from './constants.js';
+import { createServer } from './server.js';
+
+const HOST = '127.0.0.1';
+const PORT_ATTEMPTS = 21;
+const STATUS_TIMEOUT_MS = 500;
+const START_TIMEOUT_MS = 5000;
+const STOP_TIMEOUT_MS = 3000;
+const POLL_INTERVAL_MS = 50;
+
+const serverFile = (root) => path.join(root, 'server.json');
+const pageUrl = (port) => `http://localhost:${port}`;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function readServerInfo(root) {
+  try {
+    const info = JSON.parse(await fs.readFile(serverFile(root), 'utf8'));
+    return info && Number.isInteger(info.port) && Number.isInteger(info.pid) ? info : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Asks whatever is on the port who it is. Returns null unless it answers like a tracker server. */
+export function fetchStatus(port) {
+  return new Promise((resolve) => {
+    const options = { host: HOST, port, path: '/api/status', agent: false, timeout: STATUS_TIMEOUT_MS };
+    const req = http.get(options, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        } catch {
+          resolve(null);
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(null));
+  });
+}
+
+/** True only when the recorded process is really the one answering on the recorded port. */
+export async function isHealthy(info) {
+  const status = await fetchStatus(info.port);
+  return Boolean(status) && status.app === APP_NAME && status.pid === info.pid;
+}
+
+async function waitFor(check, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const result = await check();
+    if (result) return result;
+    await sleep(POLL_INTERVAL_MS);
+  }
+  return null;
+}
+
+function listen(server, port) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, HOST, () => {
+      server.removeListener('error', reject);
+      resolve();
+    });
+  });
+}
+
+async function listenOnFreePort(makeServer, firstPort) {
+  const candidates = firstPort === 0
+    ? [0]
+    : Array.from({ length: PORT_ATTEMPTS }, (_, offset) => firstPort + offset);
+  for (const port of candidates) {
+    const server = makeServer();
+    try {
+      await listen(server, port);
+      return server;
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+    }
+  }
+  throw new Error(`No free port between ${firstPort} and ${firstPort + PORT_ATTEMPTS - 1}.`);
+}
+
+/** Runs the page server in this process and records where it is. */
+export async function runServer(root, { port = DEFAULT_PORT, version, pluginRoot }) {
+  await fs.mkdir(root, { recursive: true });
+  const webDir = path.join(pluginRoot, 'web');
+  const server = await listenOnFreePort(() => createServer({ root, webDir, version }), port);
+  const info = {
+    pid: process.pid,
+    port: server.address().port,
+    version,
+    pluginRoot,
+    startedAt: new Date().toISOString(),
+  };
+  const temp = `${serverFile(root)}.${process.pid}.tmp`;
+  await fs.writeFile(temp, JSON.stringify(info, null, 2));
+  await fs.rename(temp, serverFile(root));
+  return { server, info };
+}
+
+/** For the long-running `serve` command: forget the record when asked to stop. */
+export function removeRecordOnExit(root) {
+  const stop = () => {
+    try {
+      unlinkSync(serverFile(root));
+    } catch {
+      // Already gone.
+    }
+    process.exit(0);
+  };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+}
+
+function spawnServer(root, pluginRoot, port) {
+  const args = [path.join(pluginRoot, 'bin', 'tracker'), 'serve'];
+  if (port !== undefined) args.push('--port', String(port));
+  const child = spawn(process.execPath, args, {
+    detached: true,
+    stdio: 'ignore',
+    env: { ...process.env, CONCISE_TRACKER_HOME: root },
+  });
+  child.on('error', () => {});
+  child.unref();
+}
+
+async function healthyInfo(root) {
+  const info = await readServerInfo(root);
+  return info && (await isHealthy(info)) ? info : null;
+}
+
+const describe = (info, started) => ({ pid: info.pid, port: info.port, url: pageUrl(info.port), started });
+
+/** Makes sure a current page server is running, replacing a stale or outdated one. */
+export async function ensureServer(root, { version, pluginRoot, port }) {
+  const running = await healthyInfo(root);
+  if (running && running.version === version && existsSync(running.pluginRoot)) {
+    return describe(running, false);
+  }
+  await stopServer(root);
+  spawnServer(root, pluginRoot, port);
+  const fresh = await waitFor(() => healthyInfo(root), START_TIMEOUT_MS);
+  if (!fresh) throw new Error('The tracker page did not start. Try: tracker serve');
+  return describe(fresh, true);
+}
+
+/** Stops the recorded server. Only signals a process that proves it is a tracker server. */
+export async function stopServer(root) {
+  const info = await readServerInfo(root);
+  if (!info) return false;
+  const wasRunning = await isHealthy(info);
+  if (wasRunning) {
+    try {
+      process.kill(info.pid, 'SIGTERM');
+    } catch {
+      // It exited between the check and the signal.
+    }
+    await waitFor(async () => !(await fetchStatus(info.port)), STOP_TIMEOUT_MS);
+  }
+  await fs.rm(serverFile(root), { force: true });
+  return wasRunning;
+}
+
+export function openBrowser(url, env = process.env) {
+  if (env.CONCISE_TRACKER_NO_OPEN) return false;
+  const command = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const child = spawn(command, [url], { detached: true, stdio: 'ignore' });
+  child.on('error', () => {});
+  child.unref();
+  return true;
+}
