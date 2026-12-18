@@ -1,0 +1,13 @@
+{
+  "name": "concise-tracker",
+  "owner": {
+    "name": "danhee1012"
+  },
+  "plugins": [
+    {
+      "name": "concise-tracker",
+      "source": "./",
+      "description": "One local page listing what Claude is waiting on you for, with artifacts, and a way to answer there."
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+---
+name: concise-tracker
+description: Use whenever you are about to ask the user for a confirmation, a decision, or feedback, especially several at once or with files, mockups, or diffs to look at. Puts each request on the tracker page instead of in a long chat reply.
+---
+
+# Concise Tracker
+
+Long replies bury the things the user still has to answer. Put each one on the
+tracker page instead. The user answers there; their answers come back to you at
+the start of your next turn. Items live on disk, so `/clear` does not lose them.
+
+## Rules
+
+1. **One item per decision.** Three questions are three `tracker add` calls.
+2. **The title is one question the user can answer without reading the chat.**
+   At most 120 characters. Put extra context in `--detail` (at most 600).
+3. **Attach what they need to judge it**: the file, mockup, screenshot, or diff
+   (up to 8 per item). A copy is taken, so later edits do not change it.
+4. **Keep the chat reply short.** One or two lines: what you added and the page
+   address. Do not repeat the questions in prose.
+5. **A single trivial question may stay in chat.** If the user says to stop
+   using the tracker for this session, stop.
+
+## Adding items
+
+```bash
+# Yes or no. The page shows Approve / Reject and an optional note.
+tracker add --kind confirm --title "Approve the shop tab layout?" \
+  --detail "Three tabs, Heroes first." \
+  --artifact mockups/shop.html --artifact src/shop.js
+
+# A choice. Options become radio buttons (up to 6); a free reply is also allowed.
+tracker add --kind question --title "Which auth provider?" \
+  --option "Supabase" --option "Clerk"
+
+# Open feedback. The page shows a reply box.
+tracker add --kind feedback --title "Anything to change in the intro copy?" \
+  --artifact docs/intro.md
+
+# A diff or snippet that is not a file on disk.
+tracker add --kind confirm --title "Apply this rename?" \
+  --text-artifact "rename.diff=$(git diff -- src/config.js)"
+```
+
+Artifacts can be file paths, `http(s)` links, or `--text-artifact name=text`.
+Images, HTML, markdown, diffs, and code are shown in the page.
+
+**Project name.** Items are grouped by project: the git repository's folder
+name, or the current folder's name. If the session was started from a parent
+folder (for example the home folder) and you are working on a named project
+inside it, pass `--project <name>` so the item is grouped correctly.
+
+## When answers arrive
+
+Your next turn may start with a block like this:
+
+```
+[concise-tracker] 2 responses from the user:
+- k3f9x2 [storefront] "Approve the shop tab layout?" → APPROVE — note: "make tabs wider"
+- p8w1aa [docs-site] "Which auth provider?" → Supabase
+Act on these, then run: tracker done k3f9x2 p8w1aa
+```
+
+Treat each line as the user's answer to that item. Act on it, then run
+`tracker done <ids>` so the item leaves the page. `DISMISSED` means the user
+chose not to answer: do not ask again unless it blocks the work, and still
+mark it done.
+
+## Other commands
+
+- `tracker list` shows this folder's open items; `--all` shows every project.
+- `tracker pending` shows answers that have not reached you yet.
+- `tracker open` reopens the page.

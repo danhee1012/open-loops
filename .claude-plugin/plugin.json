@@ -1,0 +1,10 @@
+{
+  "name": "concise-tracker",
+  "version": "0.1.0",
+  "description": "Puts everything Claude needs from you (confirmations, questions, feedback) on one local browser page with the reference artifacts, and sends your answers back. Survives /clear.",
+  "author": {
+    "name": "danhee1012"
+  },
+  "license": "MIT",
+  "keywords": ["feedback", "review", "questions", "tracker", "hooks"]
+}
