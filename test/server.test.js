@@ -54,7 +54,7 @@ test('lists items and reports unreadable files', async (t) => {
   assert.deepEqual(data.items.map((entry) => entry.id), [item.id]);
   assert.deepEqual(data.unreadable, ['bad.json']);
   assert.equal(data.version, '9.9.9');
-  assert.equal(data.app, 'concise-tracker');
+  assert.equal(data.app, 'open-loops');
   assert.equal(res.headers['cache-control'], 'no-store');
   assert.equal(res.headers['x-content-type-options'], 'nosniff');
 });
@@ -236,7 +236,7 @@ test('a wrong method on a known path returns 405', async (t) => {
 test('status reports whether a page polled recently', async (t) => {
   const { port } = await start(t);
   const before = (await call(port, 'GET', '/api/status')).json();
-  assert.deepEqual(before, { app: 'concise-tracker', version: '9.9.9', pageConnected: false, pid: process.pid });
+  assert.deepEqual(before, { app: 'open-loops', version: '9.9.9', pageConnected: false, pid: process.pid });
   await call(port, 'GET', '/api/items');
   assert.equal((await call(port, 'GET', '/api/status')).json().pageConnected, true);
 });

@@ -98,6 +98,6 @@ test('answerSummary shortens a long reply to 80 characters', () => {
 });
 
 test('displayName turns a hyphenated name into title case', () => {
-  assert.equal(displayName('concise-tracker'), 'Concise Tracker');
+  assert.equal(displayName('open-loops'), 'Open Loops');
   assert.equal(displayName(''), 'Tracker');
 });

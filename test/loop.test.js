@@ -19,7 +19,7 @@ function tracker(args, { env, cwd, stdin = '' }) {
 test('the whole loop: add, answer in the page, deliver by hook, mark done', async (t) => {
   const root = await tmpDir();
   const cwd = await tmpDir('ct-work-');
-  const env = { ...process.env, CONCISE_TRACKER_HOME: root, CONCISE_TRACKER_NO_OPEN: '1', CONCISE_TRACKER_PORT: '0' };
+  const env = { ...process.env, OPEN_LOOPS_HOME: root, OPEN_LOOPS_NO_OPEN: '1', OPEN_LOOPS_PORT: '0' };
   delete env.CLAUDE_PROJECT_DIR;
   const run = (args, stdin) => tracker(args, { env, cwd, stdin });
   t.after(() => run(['stop']));

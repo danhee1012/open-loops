@@ -33,7 +33,7 @@ test('ensureServer starts a server, records it, and reuses it on the second call
   const info = await readServerInfo(root);
   assert.equal(info.port, first.port);
   assert.equal(info.version, options.version);
-  assert.equal((await fetchStatus(first.port)).app, 'concise-tracker');
+  assert.equal((await fetchStatus(first.port)).app, 'open-loops');
 });
 
 test('a server record pointing at a dead process is replaced', async (t) => {
@@ -44,7 +44,7 @@ test('a server record pointing at a dead process is replaced', async (t) => {
   await fs.writeFile(serverFile(root), JSON.stringify({ pid: 999999, port: deadPort, version: options.version, pluginRoot: PLUGIN_ROOT }));
   const result = await ensureServer(root, options);
   assert.equal(result.started, true);
-  assert.equal((await fetchStatus(result.port)).app, 'concise-tracker');
+  assert.equal((await fetchStatus(result.port)).app, 'open-loops');
 });
 
 test('a record whose port is held by another program is replaced', async (t) => {
@@ -113,7 +113,7 @@ test('readServerInfo returns null for a missing or corrupt record', async () => 
 });
 
 test('openBrowser does nothing when opening is switched off', () => {
-  assert.equal(openBrowser('http://localhost:1', { CONCISE_TRACKER_NO_OPEN: '1' }), false);
+  assert.equal(openBrowser('http://localhost:1', { OPEN_LOOPS_NO_OPEN: '1' }), false);
 });
 
 test('a server record with a pid that could signal other processes is ignored', async () => {

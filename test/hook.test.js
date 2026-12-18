@@ -47,7 +47,7 @@ test('formatPrompt renders a verdict with a note, a choice, free text, and a dis
     stored({ id: 'q1q1q1', project: 'docs-site', title: 'Rename the config file?', status: 'dismissed', answer: null }),
   ]);
   assert.equal(text, [
-    '[concise-tracker] 4 responses from the user:',
+    '[open-loops] 4 responses from the user:',
     '- k3f9x2 [storefront] "Approve shop tab layout?" → APPROVE — note: "make tabs wider"',
     '- p8w1aa [docs-site] "Which auth provider?" → Supabase',
     '- f00001 [docs-site] "Thoughts on the intro?" → "too long"',
@@ -178,7 +178,7 @@ test('session hook still prints the standing instruction when the store cannot b
 });
 
 test('the standing instruction names the tracker command and the app', () => {
-  assert.ok(STANDING_INSTRUCTION.startsWith('[concise-tracker] Active.'));
+  assert.ok(STANDING_INSTRUCTION.startsWith('[open-loops] Active.'));
   assert.ok(STANDING_INSTRUCTION.includes('tracker add'));
 });
 

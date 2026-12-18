@@ -185,9 +185,9 @@ test('clearHistory deletes done and dismissed items and their artifact folders, 
   await assert.rejects(fs.stat(path.join(root, 'artifacts', done.id)));
 });
 
-test('storeRoot honours CONCISE_TRACKER_HOME', () => {
-  assert.equal(storeRoot({ CONCISE_TRACKER_HOME: '/x/y' }), '/x/y');
-  assert.ok(storeRoot({}).endsWith(path.join('.claude', 'concise-tracker')));
+test('storeRoot honours OPEN_LOOPS_HOME', () => {
+  assert.equal(storeRoot({ OPEN_LOOPS_HOME: '/x/y' }), '/x/y');
+  assert.ok(storeRoot({}).endsWith(path.join('.claude', 'open-loops')));
 });
 
 test('listItems reports a file whose id is not a valid item id', async () => {

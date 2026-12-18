@@ -20,7 +20,7 @@ async function setup({ stdin = '', env = {} } = {}) {
     out: (text) => out.push(text),
     err: (text) => err.push(text),
     readStdin: async () => stdin,
-    env: { CONCISE_TRACKER_HOME: root, CONCISE_TRACKER_NO_OPEN: '1', CONCISE_TRACKER_NO_SERVER: '1', ...env },
+    env: { OPEN_LOOPS_HOME: root, OPEN_LOOPS_NO_OPEN: '1', OPEN_LOOPS_NO_SERVER: '1', ...env },
     cwd,
   };
   return { root, cwd, io, out, err };
@@ -44,7 +44,7 @@ test('parseArgs rejects an unknown flag and a flag with no value', () => {
 });
 
 test('add creates an item with options and artifacts and prints its id and the page url', async (t) => {
-  const { root, cwd, io, out } = await setup({ env: { CONCISE_TRACKER_NO_SERVER: '', CONCISE_TRACKER_PORT: '0', CLAUDE_CODE_SESSION_ID: 'sess-1' } });
+  const { root, cwd, io, out } = await setup({ env: { OPEN_LOOPS_NO_SERVER: '', OPEN_LOOPS_PORT: '0', CLAUDE_CODE_SESSION_ID: 'sess-1' } });
   t.after(() => main(['stop'], io));
   await fs.writeFile(path.join(cwd, 'mock.html'), '<h1>x</h1>');
   const code = await main([
@@ -183,7 +183,7 @@ test('an unknown command exits 1; --help and --version exit 0', async () => {
 });
 
 test('open starts the server and prints the url; stop stops it', async () => {
-  const { io, out } = await setup({ env: { CONCISE_TRACKER_NO_SERVER: '', CONCISE_TRACKER_PORT: '0' } });
+  const { io, out } = await setup({ env: { OPEN_LOOPS_NO_SERVER: '', OPEN_LOOPS_PORT: '0' } });
   assert.equal(await main(['open'], io), 0);
   assert.match(out[0], /^http:\/\/localhost:\d+$/);
   out.length = 0;
