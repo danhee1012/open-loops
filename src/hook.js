@@ -105,15 +105,22 @@ async function logError(root, error) {
 }
 
 async function matchingItems(root, session) {
-  const { items } = await listItems(root);
+  const { items, unreadable } = await listItems(root);
+  if (unreadable.length > 0) {
+    await logError(root, new Error(`Could not read item files: ${unreadable.join(', ')}`));
+  }
   return items.filter((item) => matchesSession(item, session));
 }
 
 async function runPrompt(root, session, write) {
-  const { text, ids } = formatPrompt(await matchingItems(root, session));
+  const items = await matchingItems(root, session);
+  const { text, ids } = formatPrompt(items);
   if (!text) return;
   await write(text);
-  await markDelivered(root, ids);
+  const refs = items
+    .filter((item) => ids.includes(item.id))
+    .map((item) => ({ id: item.id, answeredAt: item.answer?.at ?? null }));
+  await markDelivered(root, refs);
 }
 
 async function runSession(root, session, write) {

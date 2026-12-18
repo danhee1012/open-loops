@@ -10,7 +10,8 @@ import { resolveArtifact, detectType } from './artifacts.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
 const HARD_BODY_BYTES = 1024 * 1024;
-const PAGE_SEEN_WINDOW_MS = 6000;
+// Browsers slow a hidden tab's timers to about once a minute, so allow for that.
+const PAGE_SEEN_WINDOW_MS = 90 * 1000;
 const REQUEST_TIMEOUT_MS = 15000;
 // Artifacts may only be framed by the tracker page; the page itself may not be framed at all,
 // so another website cannot overlay it and trick the user into clicking Approve.
@@ -179,6 +180,15 @@ function buildRoutes({ root, webDir, version }) {
       handle: async (req, res, [id, action]) => {
         const body = await readJsonBody(req);
         sendJson(res, 200, { item: await ITEM_ACTIONS[action](root, id, body) });
+      },
+    },
+    {
+      method: 'POST',
+      matches: pattern(/^\/api\/page\/closed$/),
+      handle: async (req, res) => {
+        await readJsonBody(req);
+        state.pageSeenAt = 0;
+        sendJson(res, 200, { ok: true });
       },
     },
     {

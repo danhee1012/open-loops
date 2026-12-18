@@ -25,8 +25,7 @@ export class NotFoundError extends Error {
 }
 
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
-const HISTORY_STATUSES = [STATUS.DONE, STATUS.DISMISSED];
-const CAN_BE_DONE = [STATUS.OPEN, STATUS.ANSWERED, STATUS.DELIVERED];
+const CAN_BE_DONE = [STATUS.OPEN, STATUS.DELIVERED];
 
 const itemsDir = (root) => path.join(root, 'items');
 const itemPath = (root, id) => path.join(itemsDir(root), `${id}.json`);
@@ -204,36 +203,48 @@ function deliveredVersion(item) {
   return null;
 }
 
-export async function markDelivered(root, ids) {
+/**
+ * Marks answers as handed to the AI. A ref may be an id, or { id, answeredAt }:
+ * with answeredAt, an item whose answer changed since it was read is left alone,
+ * so a reply the AI never saw is not marked as delivered.
+ */
+export async function markDelivered(root, refs) {
   const updated = [];
-  for (const id of ids) {
+  for (const ref of refs) {
+    const { id, answeredAt } = typeof ref === 'string' ? { id: ref } : ref;
     const item = await readItem(root, id);
-    const next = item ? deliveredVersion(item) : null;
+    const unchanged = item && (answeredAt === undefined || (item.answer?.at ?? null) === answeredAt);
+    const next = unchanged ? deliveredVersion(item) : null;
     if (next) updated.push(await writeItem(root, next));
   }
   return updated;
 }
 
-export async function markDone(root, ids) {
-  const done = [];
-  const missing = [];
-  for (const id of ids) {
-    const item = await readItem(root, id);
-    if (!item) {
-      missing.push(id);
-      continue;
-    }
-    if (CAN_BE_DONE.includes(item.status)) {
-      await writeItem(root, { ...item, status: STATUS.DONE, updatedAt: now() });
-    }
-    done.push(id);
+async function finishOne(root, id) {
+  const item = await readItem(root, id);
+  if (!item) return 'missing';
+  // An answer the AI has not received yet must not be thrown away.
+  if (item.status === STATUS.ANSWERED) return 'pending';
+  if (CAN_BE_DONE.includes(item.status)) {
+    await writeItem(root, { ...item, status: STATUS.DONE, updatedAt: now() });
   }
-  return { done, missing };
+  return 'done';
 }
+
+export async function markDone(root, ids) {
+  const outcomes = [];
+  for (const id of ids) outcomes.push({ id, outcome: await finishOne(root, id) });
+  const idsWith = (outcome) => outcomes.filter((entry) => entry.outcome === outcome).map((entry) => entry.id);
+  return { done: idsWith('done'), missing: idsWith('missing'), pending: idsWith('pending') };
+}
+
+/** Finished items the AI already knows about. An undelivered dismissal stays until it is delivered. */
+export const isClearable = (item) => item.status === STATUS.DONE
+  || (item.status === STATUS.DISMISSED && Boolean(item.deliveredAt));
 
 export async function clearHistory(root) {
   const { items } = await listItems(root);
-  const finished = items.filter((item) => HISTORY_STATUSES.includes(item.status));
+  const finished = items.filter(isClearable);
   for (const item of finished) {
     await fs.rm(itemPath(root, item.id), { force: true });
     await fs.rm(path.join(root, 'artifacts', item.id), { recursive: true, force: true });

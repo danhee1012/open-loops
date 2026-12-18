@@ -174,8 +174,9 @@ async function cmdPending(context) {
 
 async function cmdDone({ root, positionals, io }) {
   if (positionals.length === 0) throw new UsageError('tracker done needs at least one item id.');
-  const { done, missing } = await markDone(root, positionals);
+  const { done, missing, pending } = await markDone(root, positionals);
   if (done.length > 0) io.out(`Done: ${done.join(' ')}`);
+  if (pending.length > 0) io.out(`Left as is, the answer is not delivered yet: ${pending.join(' ')}`);
   if (missing.length > 0) io.err(`No such item: ${missing.join(' ')}`);
   return missing.length > 0 ? 1 : 0;
 }

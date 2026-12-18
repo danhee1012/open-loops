@@ -15,6 +15,8 @@ const view = {
   expanded: new Set(),
   contents: new Map(),
   notices: new Map(),
+  historyNotice: '',
+  requestSeq: 0,
   historyOpen: false,
   confirmingClear: false,
 };
@@ -55,7 +57,7 @@ async function act(item, path, body) {
       view.drafts.delete(item.id);
       view.notices.delete(item.id);
     } else if (result.status === 409) {
-      view.notices.set(item.id, 'This item was already answered.');
+      view.notices.set(item.id, 'This item was already answered or has changed.');
     } else {
       view.notices.set(item.id, result.data.error ?? 'That did not work. Try again.');
     }
@@ -251,9 +253,12 @@ function section(title, items, action) {
   );
 }
 
+const isClearable = (item) => item.status === 'done' || Boolean(item.deliveredAt);
+
 async function clearHistory() {
   view.confirmingClear = false;
-  await post('/api/history/clear').catch(() => null);
+  const result = await post('/api/history/clear').catch(() => null);
+  view.historyNotice = result?.ok ? '' : 'Could not clear history. Try again.';
   await refresh(true);
 }
 
@@ -268,14 +273,15 @@ function historySection(items) {
   const setConfirm = (value) => () => { view.confirmingClear = value; render(); };
   const clear = view.confirmingClear
     ? h('div', { class: 'confirm-row' },
-      h('span', { text: `Delete ${items.length} finished items and their artifacts?` }),
+      h('span', { text: `Delete ${items.filter(isClearable).length} finished items and their artifacts?` }),
       h('button', { class: 'reject', type: 'button', 'data-key': 'history:delete', onclick: clearHistory, text: 'Delete' }),
       h('button', { class: 'quiet', type: 'button', 'data-key': 'history:cancel', onclick: setConfirm(false), text: 'Cancel' }))
     : h('button', { class: 'quiet', type: 'button', 'data-key': 'history:clear', onclick: setConfirm(true), text: 'Clear history' });
   const undoable = (item) => (item.status === 'dismissed' && !item.deliveredAt ? undoButton(item) : null);
   return h('section', {}, toggle,
     h('ul', { class: 'rows' }, items.map((item) => summaryRow(item, undoable(item)))),
-    clear);
+    items.some(isClearable) ? clear : null,
+    view.historyNotice ? h('p', { class: 'notice', role: 'status', text: view.historyNotice }) : null);
 }
 
 function banners(data) {
@@ -338,15 +344,20 @@ function updateTimes() {
 /** Re-renders only when something changed, so typing and open artifacts are left alone. */
 async function refresh(force = false) {
   let changed = force;
+  view.requestSeq += 1;
+  const seq = view.requestSeq;
   try {
     const res = await fetch('/api/items', { cache: 'no-store' });
     if (!res.ok) throw new Error(`status ${res.status}`);
     const text = await res.text();
+    // A newer request has started since this one: its answer is the one to show.
+    if (seq !== view.requestSeq) return;
     changed = changed || text !== view.signature || !view.connected;
     view.signature = text;
     view.data = JSON.parse(text);
     view.connected = true;
   } catch {
+    if (seq !== view.requestSeq) return;
     changed = changed || view.connected;
     view.connected = false;
     view.data = view.data ?? { app: '', items: [], unreadable: [] };
@@ -355,5 +366,12 @@ async function refresh(force = false) {
   else updateTimes();
 }
 
+// Tell the server this tab is going away, so the next new item opens a fresh one.
+window.addEventListener('pagehide', () => {
+  fetch('/api/page/closed', {
+    method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: '{}',
+  }).catch(() => {});
+});
+
 refresh(true);
-setInterval(refresh, POLL_MS);
+setInterval(() => refresh(), POLL_MS);

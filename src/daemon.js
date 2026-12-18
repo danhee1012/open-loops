@@ -12,6 +12,8 @@ const STATUS_TIMEOUT_MS = 500;
 const START_TIMEOUT_MS = 5000;
 const STOP_TIMEOUT_MS = 3000;
 const POLL_INTERVAL_MS = 50;
+const LOCK_WAIT_MS = 10000;
+const LOCK_STALE_MS = 15000;
 
 const MAX_PORT = 65535;
 
@@ -96,6 +98,8 @@ async function listenOnFreePort(makeServer, firstPort) {
 /** Runs the page server in this process and records where it is. */
 export async function runServer(root, { port = DEFAULT_PORT, version, pluginRoot }) {
   await fs.mkdir(root, { recursive: true });
+  const existing = await healthyInfo(root);
+  if (existing) throw new Error(`The tracker page is already running at ${pageUrl(existing.port)}.`);
   const webDir = path.join(pluginRoot, 'web');
   const server = await listenOnFreePort(() => createServer({ root, webDir, version }), port);
   const info = {
@@ -144,17 +148,48 @@ async function healthyInfo(root) {
 
 const describe = (info, started) => ({ pid: info.pid, port: info.port, url: pageUrl(info.port), started });
 
+/** One command at a time may start the server, so parallel `tracker add` calls share one. */
+async function acquireLock(root) {
+  const file = path.join(root, 'server.lock');
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      const handle = await fs.open(file, 'wx');
+      await handle.close();
+      return file;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+    const stats = await fs.stat(file).catch(() => null);
+    const isStale = stats && Date.now() - stats.mtimeMs > LOCK_STALE_MS;
+    if (isStale) await fs.rm(file, { force: true });
+    else if (Date.now() > deadline) throw new Error('Another tracker command is still starting the page.');
+    else await sleep(POLL_INTERVAL_MS);
+  }
+}
+
+async function currentServer(root, version) {
+  const running = await healthyInfo(root);
+  return running && running.version === version && existsSync(running.pluginRoot) ? running : null;
+}
+
 /** Makes sure a current page server is running, replacing a stale or outdated one. */
 export async function ensureServer(root, { version, pluginRoot, port }) {
-  const running = await healthyInfo(root);
-  if (running && running.version === version && existsSync(running.pluginRoot)) {
-    return describe(running, false);
+  const running = await currentServer(root, version);
+  if (running) return describe(running, false);
+  await fs.mkdir(root, { recursive: true });
+  const lock = await acquireLock(root);
+  try {
+    const startedMeanwhile = await currentServer(root, version);
+    if (startedMeanwhile) return describe(startedMeanwhile, false);
+    await stopServer(root);
+    spawnServer(root, pluginRoot, port);
+    const fresh = await waitFor(() => healthyInfo(root), START_TIMEOUT_MS);
+    if (!fresh) throw new Error('The tracker page did not start. Try: tracker serve');
+    return describe(fresh, true);
+  } finally {
+    await fs.rm(lock, { force: true });
   }
-  await stopServer(root);
-  spawnServer(root, pluginRoot, port);
-  const fresh = await waitFor(() => healthyInfo(root), START_TIMEOUT_MS);
-  if (!fresh) throw new Error('The tracker page did not start. Try: tracker serve');
-  return describe(fresh, true);
 }
 
 /** Stops the recorded server. Only signals a process that proves it is a tracker server. */
