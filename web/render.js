@@ -1,0 +1,127 @@
+// Pure helpers shared by the page and the tests. No DOM access in this file.
+
+const SUMMARY_LIMIT = 80;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const HISTORY = ['done', 'dismissed'];
+
+export function escapeHtml(text) {
+  return String(text ?? '').replace(/[&<>"']/g, (char) => ESCAPES[char]);
+}
+
+/** Inline markdown on text that is ALREADY escaped. Code spans are set aside so nothing inside them is styled. */
+function renderInline(escaped) {
+  const codeSpans = [];
+  const withoutCode = escaped.replace(/`([^`]+)`/g, (_, code) => {
+    codeSpans.push(code);
+    return `\u0000${codeSpans.length - 1}\u0000`;
+  });
+  return withoutCode
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/\u0000(\d+)\u0000/g, (_, index) => `<code>${codeSpans[Number(index)]}</code>`);
+}
+
+const codeBlock = (lines) => `<pre><code>${lines.join('\n')}</code></pre>`;
+
+function closeBlock(state) {
+  const list = state.list.length > 0
+    ? [`<ul>${state.list.map((entry) => `<li>${renderInline(entry)}</li>`).join('')}</ul>`]
+    : [];
+  const paragraph = state.paragraph.length > 0
+    ? [`<p>${renderInline(state.paragraph.join(' '))}</p>`]
+    : [];
+  return { ...state, out: [...state.out, ...list, ...paragraph], list: [], paragraph: [] };
+}
+
+function addLine(state, line) {
+  if (line.startsWith('```')) {
+    if (state.code === null) return { ...closeBlock(state), code: [] };
+    return { ...state, out: [...state.out, codeBlock(state.code)], code: null };
+  }
+  if (state.code !== null) return { ...state, code: [...state.code, line] };
+  const heading = /^#{1,6}\s+(.*)$/.exec(line);
+  if (heading) {
+    const closed = closeBlock(state);
+    return { ...closed, out: [...closed.out, `<h3>${renderInline(heading[1])}</h3>`] };
+  }
+  const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
+  if (bullet) {
+    const base = state.paragraph.length > 0 ? closeBlock(state) : state;
+    return { ...base, list: [...base.list, bullet[1]] };
+  }
+  if (line.trim() === '') return closeBlock(state);
+  const base = state.list.length > 0 ? closeBlock(state) : state;
+  return { ...base, paragraph: [...base.paragraph, line] };
+}
+
+/** A small, safe subset of markdown. The whole input is escaped before any tag is added. */
+export function renderMarkdown(text) {
+  const lines = escapeHtml(text).split('\n');
+  const start = { out: [], list: [], paragraph: [], code: null };
+  const end = lines.reduce(addLine, start);
+  const finished = end.code === null ? end : { ...end, out: [...end.out, codeBlock(end.code)], code: null };
+  return closeBlock(finished).out.join('\n');
+}
+
+function diffClass(line) {
+  if (line.startsWith('+++') || line.startsWith('---')) return 'ctx';
+  if (line.startsWith('@@')) return 'hunk';
+  if (line.startsWith('+')) return 'add';
+  if (line.startsWith('-')) return 'del';
+  return 'ctx';
+}
+
+export function renderDiff(text) {
+  return String(text ?? '')
+    .split('\n')
+    .map((line) => `<span class="${diffClass(line)}">${escapeHtml(line)}</span>`)
+    .join('\n');
+}
+
+export function groupItems(items) {
+  const projects = [...new Set(items.filter((item) => item.status === 'open').map((item) => item.project))];
+  return {
+    open: projects.map((project) => ({
+      project,
+      items: items.filter((item) => item.status === 'open' && item.project === project),
+    })),
+    answered: items.filter((item) => item.status === 'answered'),
+    delivered: items.filter((item) => item.status === 'delivered'),
+    history: items
+      .filter((item) => HISTORY.includes(item.status))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+  };
+}
+
+export function timeAgo(iso, now) {
+  const elapsed = now - Date.parse(iso);
+  if (Number.isNaN(elapsed)) return '';
+  if (elapsed < MINUTE_MS) return 'just now';
+  if (elapsed < HOUR_MS) return `${Math.floor(elapsed / MINUTE_MS)}m ago`;
+  if (elapsed < DAY_MS) return `${Math.floor(elapsed / HOUR_MS)}h ago`;
+  return `${Math.floor(elapsed / DAY_MS)}d ago`;
+}
+
+function shorten(text) {
+  return text.length <= SUMMARY_LIMIT ? text : `${text.slice(0, SUMMARY_LIMIT - 1)}…`;
+}
+
+export function answerSummary(item) {
+  if (item.status === 'dismissed') return 'Dismissed';
+  const answer = item.answer ?? {};
+  const verdict = answer.verdict ? answer.verdict[0].toUpperCase() + answer.verdict.slice(1) : '';
+  const head = verdict || answer.choice || '';
+  const text = answer.text ?? '';
+  if (head && text) return shorten(`${head} — ${text}`);
+  return shorten(head || text || 'Answered');
+}
+
+export function displayName(appName) {
+  const words = String(appName ?? '').split('-').filter(Boolean);
+  if (words.length === 0) return 'Tracker';
+  return words.map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
+}
