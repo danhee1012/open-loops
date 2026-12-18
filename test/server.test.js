@@ -184,11 +184,12 @@ test('an html artifact carries the sandbox policy', async (t) => {
   const [html, svg, png, zip] = await snapshotArtifacts(root, 'abc123', specs, root);
   const get = (artifact) => call(port, 'GET', `/artifacts/abc123/${artifact.file}`);
   const htmlRes = await get(html);
-  assert.equal(htmlRes.headers['content-security-policy'], 'sandbox allow-scripts');
+  assert.equal(htmlRes.headers['content-security-policy'], "sandbox allow-scripts; frame-ancestors 'self'");
+  assert.equal(htmlRes.headers['x-frame-options'], 'SAMEORIGIN');
   assert.equal(htmlRes.headers['content-type'], 'text/html; charset=utf-8');
   const svgRes = await get(svg);
   assert.equal(svgRes.headers['content-type'], 'image/svg+xml');
-  assert.equal(svgRes.headers['content-security-policy'], 'sandbox allow-scripts');
+  assert.equal(svgRes.headers['content-security-policy'], "sandbox allow-scripts; frame-ancestors 'self'");
   assert.equal((await get(png)).headers['content-type'], 'image/png');
   const zipRes = await get(zip);
   assert.equal(zipRes.headers['content-type'], 'application/octet-stream');
@@ -215,6 +216,9 @@ test('serves the page files and nothing else from the web folder', async (t) => 
   assert.equal(page.status, 200);
   assert.match(page.headers['content-type'], /^text\/html/);
   assert.match(page.headers['content-security-policy'], /default-src 'self'/);
+  assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/);
+  assert.equal(page.headers['x-frame-options'], 'DENY');
+  assert.equal((await call(port, 'GET', '/api/items')).headers['x-frame-options'], 'DENY');
   assert.match((await call(port, 'GET', '/app.js')).headers['content-type'], /javascript/);
   assert.equal((await call(port, 'GET', '/render.js')).status, 200);
   assert.match((await call(port, 'GET', '/style.css')).headers['content-type'], /^text\/css/);
@@ -244,4 +248,9 @@ test('an unexpected failure returns 500 without details and is logged', async (t
   assert.equal(res.status, 500);
   assert.deepEqual(res.json(), { error: 'Something went wrong. See server.log in the tracker folder.' });
   assert.match(await fs.readFile(path.join(root, 'server.log'), 'utf8'), /ENOTDIR/);
+});
+
+test('slow requests are cut off after 15 seconds', async () => {
+  const server = createServer({ root: await tmpDir(), webDir: await tmpDir(), version: '1' });
+  assert.equal(server.requestTimeout, 15000);
 });

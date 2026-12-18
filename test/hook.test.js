@@ -181,3 +181,12 @@ test('the standing instruction names the tracker command and the app', () => {
   assert.ok(STANDING_INSTRUCTION.startsWith('[concise-tracker] Active.'));
   assert.ok(STANDING_INSTRUCTION.includes('tracker add'));
 });
+
+test('control characters in user text are replaced before the AI sees them', () => {
+  const { text } = formatPrompt([stored({
+    title: 'a\u0085b\u001cc\u0000d',
+    answer: { verdict: null, choice: null, text: 'x\u009fy\u007fz' },
+  })]);
+  assert.ok(!/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(text));
+  assert.ok(text.includes('"a b c d"') && text.includes('"x y z"'));
+});

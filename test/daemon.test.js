@@ -115,3 +115,13 @@ test('readServerInfo returns null for a missing or corrupt record', async () => 
 test('openBrowser does nothing when opening is switched off', () => {
   assert.equal(openBrowser('http://localhost:1', { CONCISE_TRACKER_NO_OPEN: '1' }), false);
 });
+
+test('a server record with a pid that could signal other processes is ignored', async () => {
+  const root = await tmpDir();
+  for (const pid of [-1, 0, 1]) {
+    await fs.writeFile(serverFile(root), JSON.stringify({ pid, port: 4517 }));
+    assert.equal(await readServerInfo(root), null, `pid ${pid}`);
+  }
+  await fs.writeFile(serverFile(root), JSON.stringify({ pid: 4321, port: 70000 }));
+  assert.equal(await readServerInfo(root), null);
+});

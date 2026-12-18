@@ -188,3 +188,13 @@ test('storeRoot honours CONCISE_TRACKER_HOME', () => {
   assert.equal(storeRoot({ CONCISE_TRACKER_HOME: '/x/y' }), '/x/y');
   assert.ok(storeRoot({}).endsWith(path.join('.claude', 'concise-tracker')));
 });
+
+test('listItems reports a file whose id is not a valid item id', async () => {
+  const root = await tmpDir();
+  await createItem(root, baseItem());
+  const forged = { id: '"]<x>', status: 'open', createdAt: '2026-01-01T00:00:00.000Z' };
+  await fs.writeFile(path.join(root, 'items', 'forged.json'), JSON.stringify(forged));
+  const { items, unreadable } = await listItems(root);
+  assert.equal(items.length, 1);
+  assert.deepEqual(unreadable, ['forged.json']);
+});
