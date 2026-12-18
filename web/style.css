@@ -82,7 +82,7 @@ h3 { font-size: 16px; margin: 0; flex: 1; font-weight: 600; }
 .panel pre { margin: 0; padding: 10px; overflow: auto; max-height: 420px; }
 .panel .markdown { padding: 10px; }
 .panel .muted { padding: 10px; }
-.diff span { display: block; white-space: pre; }
+.diff span { display: inline-block; min-width: 100%; white-space: pre; }
 .diff .add { background: var(--add-bg); }
 .diff .del { background: var(--del-bg); }
 .diff .hunk { color: var(--muted); }
