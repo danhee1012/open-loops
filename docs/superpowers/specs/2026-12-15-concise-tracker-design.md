@@ -87,6 +87,8 @@ later.
   artifacts for reference.
 - Answers are given in the page and picked up by the AI (not read-only).
 - Approach A.
+- Always on: once installed it applies to every session with no slash command
+  and no wrapper around `claude`. Not opt-in per session.
 
 ## Design (builder's calls unless listed above)
 
@@ -301,7 +303,22 @@ on the next turn.
 `SessionStart` (startup, resume, clear, compact, fork): runs
 `tracker hook session`. Prints a one-line-per-item summary of matching open
 and delivered-but-not-done items, so a fresh or cleared session knows what is
-outstanding. Prints nothing when there are none.
+outstanding.
+
+It also always prints a short standing instruction, even when there are no
+items, so that use of the tracker does not depend on the AI noticing that the
+skill applies (the person chose always-on):
+
+```
+[concise-tracker] Active. When you need a confirmation, a decision, or
+feedback from the user, add each one with `tracker add` (see the
+concise-tracker skill) instead of asking in chat, and keep the reply short.
+A single trivial question may stay in chat. The user can turn this off for
+the session by saying so.
+```
+
+Because `SessionStart` also fires on clear and compact, the instruction
+survives both.
 
 Matching rule (same for both hooks and for `tracker list` without `--all`).
 An item matches a session when any of these holds:

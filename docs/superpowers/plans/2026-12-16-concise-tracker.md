@@ -198,6 +198,16 @@ A feedback or free-text answer renders as `→ "the text"`; verdicts as `APPROVE
 - 1 answered and delivered, not yet marked done: k3f9x2 "Approve shop tab layout?" → APPROVE
 ```
 
+`formatSession` always starts with the standing instruction below (exported as `STANDING_INSTRUCTION`, built from `APP_NAME`), followed by the outstanding block only when there are matching items:
+
+```
+[concise-tracker] Active. When you need a confirmation, a decision, or
+feedback from the user, add each one with `tracker add` (see the
+concise-tracker skill) instead of asking in chat, and keep the reply short.
+A single trivial question may stay in chat. The user can turn this off for
+the session by saying so.
+```
+
 - [ ] **Step 1: Write the failing tests**
 
 `test/match.test.js`:
@@ -219,7 +229,9 @@ A feedback or free-text answer renders as `→ "the text"`; verdicts as `APPROVE
 - `prompt hook does not mark delivered when writing fails` — `write` throws: item stays `answered`, `runHook` resolves, `<root>/hook.log` contains the error message.
 - `prompt hook prints nothing when there is nothing to deliver` — `write` is never called.
 - `after a new session id in the same folder, undelivered answers still arrive` (the `/clear` case).
-- `session hook summarises open and delivered-not-done items and is silent when there are none`.
+- `session hook summarises open and delivered-not-done items`.
+- `session hook prints the standing instruction even when there are no items, and nothing else` — output equals `STANDING_INSTRUCTION`.
+- `session hook still prints the standing instruction when the store cannot be read`.
 - `a newline or quote in a title or reply cannot break the block` — newlines become spaces, `"` becomes `'`.
 
 - [ ] **Step 2: Run `npm test`** — expect failures: cannot find module.
@@ -441,7 +453,7 @@ Fixed content:
 3. `POST /api/items/<id>/answer` `{ "verdict": "approve", "text": "go" }` → 200.
 4. `tracker hook prompt` with stdin `{"cwd": "<same folder>", "session_id": "new-session"}` → stdout contains the id, `APPROVE`, and `go`.
 5. Run the same hook again → stdout is empty.
-6. `tracker hook session` with the same stdin → stdout mentions the id as delivered and not done.
+6. `tracker hook session` with the same stdin → stdout starts with the standing instruction and mentions the id as delivered and not done.
 7. `tracker done <id>` → exit 0; `GET /api/items` shows `done`.
 8. `tracker stop` in `after`.
 
