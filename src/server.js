@@ -1,0 +1,240 @@
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { APP_NAME } from './constants.js';
+import {
+  listItems, answerItem, dismissItem, reopenItem, clearHistory,
+  ValidationError, NotFoundError, ConflictError,
+} from './store.js';
+import { resolveArtifact, detectType } from './artifacts.js';
+
+const MAX_BODY_BYTES = 64 * 1024;
+const HARD_BODY_BYTES = 1024 * 1024;
+const PAGE_SEEN_WINDOW_MS = 6000;
+const SANDBOX_POLICY = 'sandbox allow-scripts';
+const PAGE_POLICY = "default-src 'self'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'none'";
+const GENERIC_ERROR = 'Something went wrong. See server.log in the tracker folder.';
+
+const STATIC_FILES = Object.freeze({
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/render.js': ['render.js', 'text/javascript; charset=utf-8'],
+  '/style.css': ['style.css', 'text/css; charset=utf-8'],
+});
+
+const IMAGE_TYPES = Object.freeze({
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+});
+
+const ITEM_ACTIONS = Object.freeze({
+  answer: (root, id, body) => answerItem(root, id, body),
+  dismiss: (root, id) => dismissItem(root, id),
+  reopen: (root, id) => reopenItem(root, id),
+});
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const COMMON_HEADERS = Object.freeze({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+
+function send(res, status, headers, body) {
+  res.writeHead(status, { ...COMMON_HEADERS, ...headers });
+  res.end(body);
+}
+
+function sendJson(res, status, data) {
+  send(res, status, { 'Content-Type': 'application/json; charset=utf-8' }, JSON.stringify(data));
+}
+
+function allowedHosts(req) {
+  const port = req.socket.localPort;
+  return [`localhost:${port}`, `127.0.0.1:${port}`];
+}
+
+/** Keeps other websites out: they cannot fake the Host of a rebinding attack or our Origin. */
+function checkHost(req) {
+  if (!allowedHosts(req).includes(req.headers.host)) {
+    throw new HttpError(403, 'This page only answers on localhost.');
+  }
+}
+
+function checkWrite(req) {
+  const origins = allowedHosts(req).map((host) => `http://${host}`);
+  if (!origins.includes(req.headers.origin)) {
+    throw new HttpError(403, 'Changes are only accepted from the tracker page.');
+  }
+  if (!String(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
+    throw new HttpError(415, 'Send JSON.');
+  }
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > HARD_BODY_BYTES) req.destroy();
+      else if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+    });
+    req.on('error', reject);
+    req.on('end', () => {
+      if (size > MAX_BODY_BYTES) reject(new HttpError(413, 'That is too much text to send.'));
+      else resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+  });
+}
+
+async function readJsonBody(req) {
+  const text = await readBody(req);
+  if (text.trim() === '') return {};
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new HttpError(400, 'The request was not valid JSON.');
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new HttpError(400, 'The request must be a JSON object.');
+  }
+  return data;
+}
+
+function artifactHeaders(file) {
+  const type = detectType(file);
+  const extension = path.extname(file).slice(1).toLowerCase();
+  if (type === 'html') {
+    return { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': SANDBOX_POLICY };
+  }
+  if (type === 'image') {
+    const headers = { 'Content-Type': IMAGE_TYPES[extension] };
+    return extension === 'svg' ? { ...headers, 'Content-Security-Policy': SANDBOX_POLICY } : headers;
+  }
+  if (type === 'file') {
+    return { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${file}"` };
+  }
+  return { 'Content-Type': 'text/plain; charset=utf-8' };
+}
+
+function decodeSegment(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+function buildRoutes({ root, webDir, version }) {
+  const state = { pageSeenAt: 0 };
+
+  const staticRoutes = Object.entries(STATIC_FILES).map(([urlPath, [fileName, contentType]]) => ({
+    method: 'GET',
+    matches: (pathname) => (pathname === urlPath ? [] : null),
+    handle: async (req, res) => {
+      const headers = { 'Content-Type': contentType, 'Content-Security-Policy': PAGE_POLICY };
+      send(res, 200, headers, await fs.readFile(path.join(webDir, fileName)));
+    },
+  }));
+
+  const pattern = (regex) => (pathname) => {
+    const match = regex.exec(pathname);
+    return match ? match.slice(1) : null;
+  };
+
+  return [
+    ...staticRoutes,
+    {
+      method: 'GET',
+      matches: pattern(/^\/api\/items$/),
+      handle: async (req, res) => {
+        const { items, unreadable } = await listItems(root);
+        state.pageSeenAt = Date.now();
+        sendJson(res, 200, { app: APP_NAME, version, items, unreadable });
+      },
+    },
+    {
+      method: 'GET',
+      matches: pattern(/^\/api\/status$/),
+      handle: async (req, res) => {
+        const pageConnected = Date.now() - state.pageSeenAt < PAGE_SEEN_WINDOW_MS;
+        sendJson(res, 200, { app: APP_NAME, version, pageConnected });
+      },
+    },
+    {
+      method: 'POST',
+      matches: pattern(/^\/api\/items\/([^/]+)\/(answer|dismiss|reopen)$/),
+      handle: async (req, res, [id, action]) => {
+        const body = await readJsonBody(req);
+        sendJson(res, 200, { item: await ITEM_ACTIONS[action](root, id, body) });
+      },
+    },
+    {
+      method: 'POST',
+      matches: pattern(/^\/api\/history\/clear$/),
+      handle: async (req, res) => {
+        await readJsonBody(req);
+        sendJson(res, 200, { removed: await clearHistory(root) });
+      },
+    },
+    {
+      method: 'GET',
+      matches: pattern(/^\/artifacts\/([^/]+)\/([^/]+)$/),
+      handle: async (req, res, [id, rawFile]) => {
+        const file = decodeSegment(rawFile);
+        const resolved = file === null ? null : resolveArtifact(root, id, file);
+        if (!resolved) throw new NotFoundError('No such artifact.');
+        send(res, 200, artifactHeaders(file), await fs.readFile(resolved));
+      },
+    },
+  ];
+}
+
+function findRoute(routes, method, pathname) {
+  const candidates = routes
+    .map((route) => ({ route, params: route.matches(pathname) }))
+    .filter((candidate) => candidate.params !== null);
+  if (candidates.length === 0) throw new HttpError(404, 'Not found.');
+  const match = candidates.find((candidate) => candidate.route.method === method);
+  if (!match) throw new HttpError(405, 'Method not allowed.');
+  return match;
+}
+
+function statusFor(error) {
+  if (error instanceof HttpError) return error.status;
+  if (error instanceof ValidationError) return 400;
+  if (error instanceof NotFoundError) return 404;
+  if (error instanceof ConflictError) return 409;
+  return 500;
+}
+
+async function logError(root, error) {
+  try {
+    await fs.appendFile(path.join(root, 'server.log'), `${new Date().toISOString()} ${error.stack ?? error}\n`);
+  } catch {
+    // Nothing more can be done if the log itself cannot be written.
+  }
+}
+
+/** The caller listens on 127.0.0.1 only: createServer(...).listen(port, '127.0.0.1'). */
+export function createServer({ root, webDir, version }) {
+  const routes = buildRoutes({ root, webDir, version });
+
+  return http.createServer(async (req, res) => {
+    try {
+      checkHost(req);
+      const pathname = String(req.url).split('?')[0];
+      const { route, params } = findRoute(routes, req.method, pathname);
+      if (req.method === 'POST') checkWrite(req);
+      await route.handle(req, res, params);
+    } catch (error) {
+      const status = statusFor(error);
+      if (status === 500) await logError(root, error);
+      if (res.headersSent) res.end();
+      else sendJson(res, status, { error: status === 500 ? GENERIC_ERROR : error.message });
+    }
+  });
+}
