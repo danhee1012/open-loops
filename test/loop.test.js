@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { tmpDir } from './helpers.js';
+import { BIN_PATH } from '../src/paths.js';
+import { STANDING_INSTRUCTION } from '../src/hook.js';
+
+function tracker(args, { env, cwd, stdin = '' }) {
+  return new Promise((resolve) => {
+    const child = execFile(BIN_PATH, args, { env, cwd }, (error, stdout, stderr) => {
+      resolve({ code: error ? error.code : 0, stdout, stderr });
+    });
+    child.stdin.end(stdin);
+  });
+}
+
+test('the whole loop: add, answer in the page, deliver by hook, mark done', async (t) => {
+  const root = await tmpDir();
+  const cwd = await tmpDir('ct-work-');
+  const env = { ...process.env, CONCISE_TRACKER_HOME: root, CONCISE_TRACKER_NO_OPEN: '1', CONCISE_TRACKER_PORT: '0' };
+  delete env.CLAUDE_PROJECT_DIR;
+  const run = (args, stdin) => tracker(args, { env, cwd, stdin });
+  t.after(() => run(['stop']));
+  await fs.writeFile(path.join(cwd, 'plan.md'), '# The plan');
+
+  // 1. The AI adds an item with an artifact.
+  const added = await run(['add', '--kind', 'confirm', '--title', 'Ship it?', '--artifact', 'plan.md']);
+  assert.equal(added.code, 0, added.stderr);
+  const id = /^Added ([a-z0-9]{6}):/m.exec(added.stdout)[1];
+  const url = /^Page: (http:\/\/localhost:\d+)$/m.exec(added.stdout)[1];
+
+  // 2. The page lists it and can show the artifact.
+  const listed = await (await fetch(`${url}/api/items`)).json();
+  assert.equal(listed.items.length, 1);
+  assert.equal(listed.items[0].status, 'open');
+  const [artifact] = listed.items[0].artifacts;
+  assert.equal(await (await fetch(`${url}/artifacts/${id}/${artifact.file}`)).text(), '# The plan');
+
+  // 3. The person answers in the page.
+  const answered = await fetch(`${url}/api/items/${id}/answer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: url },
+    body: JSON.stringify({ verdict: 'approve', text: 'go' }),
+  });
+  assert.equal(answered.status, 200);
+
+  // 4. The next prompt, in a new session after /clear, delivers the answer once.
+  const hookInput = JSON.stringify({ cwd, session_id: 'new-session' });
+  const delivered = await run(['hook', 'prompt'], hookInput);
+  assert.equal(delivered.code, 0);
+  assert.ok(delivered.stdout.includes(id) && delivered.stdout.includes('APPROVE') && delivered.stdout.includes('go'));
+
+  // 5. It is not delivered twice.
+  assert.equal((await run(['hook', 'prompt'], hookInput)).stdout, '');
+
+  // 6. A fresh session is told the item is still to be finished.
+  const session = await run(['hook', 'session'], hookInput);
+  assert.ok(session.stdout.startsWith(STANDING_INSTRUCTION));
+  assert.ok(session.stdout.includes(`delivered, not yet marked done: ${id}`));
+
+  // 7. The AI marks it done.
+  assert.equal((await run(['done', id])).code, 0);
+  const after = await (await fetch(`${url}/api/items`)).json();
+  assert.equal(after.items[0].status, 'done');
+});
