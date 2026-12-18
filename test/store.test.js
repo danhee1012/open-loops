@@ -143,7 +143,7 @@ test('markDone reports missing ids', async () => {
   const root = await tmpDir();
   const item = await createItem(root, baseItem());
   const result = await markDone(root, [item.id, 'nope00']);
-  assert.deepEqual(result, { done: [item.id], missing: ['nope00'] });
+  assert.deepEqual(result, { done: [item.id], missing: ['nope00'], pending: [] });
   assert.equal((await readItem(root, item.id)).status, 'done');
 });
 
@@ -178,6 +178,7 @@ test('clearHistory deletes done and dismissed items and their artifact folders, 
   await fs.writeFile(path.join(root, 'artifacts', done.id, '0-a.txt'), 'a');
   await markDone(root, [done.id]);
   await dismissItem(root, dismissed.id);
+  await markDelivered(root, [dismissed.id]);
   assert.equal(await clearHistory(root), 2);
   const { items } = await listItems(root);
   assert.deepEqual(items.map((item) => item.id), [open.id]);
@@ -197,4 +198,34 @@ test('listItems reports a file whose id is not a valid item id', async () => {
   const { items, unreadable } = await listItems(root);
   assert.equal(items.length, 1);
   assert.deepEqual(unreadable, ['forged.json']);
+});
+
+test('clearHistory keeps a dismissal the AI has not been told about yet', async () => {
+  const root = await tmpDir();
+  const dismissed = await createItem(root, baseItem());
+  await dismissItem(root, dismissed.id);
+  assert.equal(await clearHistory(root), 0);
+  assert.equal((await readItem(root, dismissed.id)).status, 'dismissed');
+});
+
+test('markDelivered skips an item whose answer changed after it was read', async () => {
+  const root = await tmpDir();
+  const item = await createItem(root, baseItem());
+  const first = await answerItem(root, item.id, { text: 'first' });
+  await reopenItem(root, item.id);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await answerItem(root, item.id, { text: 'second' });
+  const updated = await markDelivered(root, [{ id: item.id, answeredAt: first.answer.at }]);
+  assert.equal(updated.length, 0);
+  const current = await readItem(root, item.id);
+  assert.equal(current.status, 'answered');
+  assert.equal(current.answer.text, 'second');
+});
+
+test('markDone leaves an answer that has not been delivered yet', async () => {
+  const root = await tmpDir();
+  const item = await createItem(root, baseItem());
+  await answerItem(root, item.id, { text: 'important' });
+  assert.deepEqual(await markDone(root, [item.id]), { done: [], missing: [], pending: [item.id] });
+  assert.equal((await readItem(root, item.id)).status, 'answered');
 });

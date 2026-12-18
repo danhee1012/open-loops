@@ -190,3 +190,11 @@ test('control characters in user text are replaced before the AI sees them', () 
   assert.ok(!/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(text));
   assert.ok(text.includes('"a b c d"') && text.includes('"x y z"'));
 });
+
+test('the hook logs item files it could not read', async () => {
+  const root = await tmpDir();
+  await createItem(root, baseItem({ cwd: '/work/proj' }));
+  await fs.writeFile(path.join(root, 'items', 'bad.json'), '{oops');
+  await runHook('prompt', { root, stdinText: '{"cwd":"/work/proj"}', env: {}, cwd: '/x', write: () => {} });
+  assert.match(await fs.readFile(path.join(root, 'hook.log'), 'utf8'), /bad\.json/);
+});

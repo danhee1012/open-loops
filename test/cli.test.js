@@ -202,3 +202,12 @@ test('the bin shim runs', async () => {
 test('the bin shim exits 1 with a plain message on a bad command', async () => {
   await assert.rejects(run(BIN_PATH, ['frobnicate']), (error) => error.code === 1 && /Unknown command/.test(error.stderr) && !/at .*\.js/.test(error.stderr));
 });
+
+test('done says so when an answer has not reached Claude yet', async () => {
+  const { root, cwd, io, out } = await setup();
+  const item = await createItem(root, baseItem({ cwd }));
+  await answerItem(root, item.id, { text: 'wait for me' });
+  assert.equal(await main(['done', item.id], io), 0);
+  assert.match(out.join('\n'), /not delivered yet/);
+  assert.equal((await readItem(root, item.id)).status, 'answered');
+});

@@ -254,3 +254,11 @@ test('slow requests are cut off after 15 seconds', async () => {
   const server = createServer({ root: await tmpDir(), webDir: await tmpDir(), version: '1' });
   assert.equal(server.requestTimeout, 15000);
 });
+
+test('a page that says it is closing is no longer counted as open', async (t) => {
+  const { port } = await start(t);
+  await call(port, 'GET', '/api/items');
+  assert.equal((await call(port, 'GET', '/api/status')).json().pageConnected, true);
+  assert.equal((await call(port, 'POST', '/api/page/closed', { body: {} })).status, 200);
+  assert.equal((await call(port, 'GET', '/api/status')).json().pageConnected, false);
+});

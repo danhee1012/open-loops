@@ -125,3 +125,27 @@ test('a server record with a pid that could signal other processes is ignored', 
   await fs.writeFile(serverFile(root), JSON.stringify({ pid: 4321, port: 70000 }));
   assert.equal(await readServerInfo(root), null);
 });
+
+test('several callers at once end up sharing one server', async (t) => {
+  const { root, options } = await setup(t);
+  const results = await Promise.all([1, 2, 3, 4].map(() => ensureServer(root, options)));
+  assert.equal(new Set(results.map((result) => result.port)).size, 1);
+  assert.equal(new Set(results.map((result) => result.pid)).size, 1);
+  assert.equal(results.filter((result) => result.started).length, 1);
+  await assert.rejects(fs.stat(path.join(root, 'server.lock')));
+});
+
+test('a lock left behind by a crashed command does not block forever', async (t) => {
+  const { root, options } = await setup(t);
+  const lock = path.join(root, 'server.lock');
+  await fs.writeFile(lock, '');
+  const old = new Date(Date.now() - 60 * 1000);
+  await fs.utimes(lock, old, old);
+  assert.equal((await ensureServer(root, options)).started, true);
+});
+
+test('runServer refuses to start a second server for the same store', async (t) => {
+  const { root, options } = await setup(t);
+  await ensureServer(root, options);
+  await assert.rejects(runServer(root, { ...options, port: 0 }), /already running/);
+});
