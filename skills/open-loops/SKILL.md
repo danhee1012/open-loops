@@ -1,9 +1,9 @@
 ---
-name: concise-tracker
+name: open-loops
 description: Use whenever you are about to ask the user for a confirmation, a decision, or feedback, especially several at once or with files, mockups, or diffs to look at. Puts each request on the tracker page instead of in a long chat reply.
 ---
 
-# Concise Tracker
+# Open Loops
 
 Long replies bury the things the user still has to answer. Put each one on the
 tracker page instead. The user answers there; their answers come back to you at
@@ -55,7 +55,7 @@ inside it, pass `--project <name>` so the item is grouped correctly.
 Your next turn may start with a block like this:
 
 ```
-[concise-tracker] 2 responses from the user:
+[open-loops] 2 responses from the user:
 - k3f9x2 [storefront] "Approve the shop tab layout?" → APPROVE — note: "make tabs wider"
 - p8w1aa [docs-site] "Which auth provider?" → Supabase
 Act on these, then run: tracker done k3f9x2 p8w1aa

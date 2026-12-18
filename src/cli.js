@@ -81,7 +81,7 @@ export async function resolveProject(cwd, flagValue) {
 }
 
 function portFrom(flags, env) {
-  const raw = flags.port ?? env.CONCISE_TRACKER_PORT;
+  const raw = flags.port ?? env.OPEN_LOOPS_PORT;
   if (raw === undefined || raw === '') return undefined;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`Not a valid port: ${raw}`);
@@ -99,7 +99,7 @@ async function startPage(context) {
 
 /** Starts the page if needed and opens a tab only when none is already showing it. */
 async function pageLine(context) {
-  if (context.io.env.CONCISE_TRACKER_NO_SERVER) return 'not started (run: tracker open)';
+  if (context.io.env.OPEN_LOOPS_NO_SERVER) return 'not started (run: tracker open)';
   try {
     const { url, port } = await startPage(context);
     const status = await fetchStatus(port);

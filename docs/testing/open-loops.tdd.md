@@ -1,7 +1,7 @@
-# TDD evidence: Concise Tracker v0.1.0
+# TDD evidence: Open Loops v0.1.0
 
-Source plan: `docs/superpowers/plans/2026-12-16-concise-tracker.md`
-Spec: `docs/superpowers/specs/2026-12-15-concise-tracker-design.md`
+Source plan: `docs/superpowers/plans/2026-12-16-open-loops.md`
+Spec: `docs/superpowers/specs/2026-12-15-open-loops-design.md`
 Runner: Node's built-in `node --test` (`npm test`); coverage via `npm run coverage`.
 
 ## User journeys

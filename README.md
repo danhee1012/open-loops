@@ -1,9 +1,9 @@
-# Concise Tracker
+# Open Loops
 
 A Claude Code plugin that keeps track of what Claude is waiting on you for.
 
 Long sessions bury the important part: the confirmations, questions, and
-requests for feedback you still owe an answer on. Concise Tracker moves each of
+requests for feedback you still owe an answer on. Open Loops moves each of
 those out of the chat and onto one local browser page, next to the files,
 mockups, and diffs you need to judge it. You answer on the page, and your
 answers go back to Claude.
@@ -25,14 +25,14 @@ answers go back to Claude.
 Needs Node.js 18 or newer. Works on macOS and Linux.
 
 ```
-/plugin install danhee1012/concise-tracker
+/plugin install danhee1012/open-loops
 ```
 
 On older versions of Claude Code:
 
 ```
-/plugin marketplace add danhee1012/concise-tracker
-/plugin install concise-tracker@concise-tracker
+/plugin marketplace add danhee1012/open-loops
+/plugin install open-loops@open-loops
 ```
 
 Once installed it is on in every session. There is nothing to start. To turn
@@ -42,7 +42,7 @@ plugin.
 ## Using it
 
 Claude drives it. You only need the page, which opens by itself when the first
-item is added. To reopen it, run `/concise-tracker:open`.
+item is added. To reopen it, run `/open-loops:open`.
 
 The `tracker` command is what Claude runs, and you can run it too:
 
@@ -70,8 +70,8 @@ qualify, the first to take a turn gets the answer.
 
 ## Your data
 
-Everything is stored in `~/.claude/concise-tracker/` (change it with the
-`CONCISE_TRACKER_HOME` environment variable): one small file per item, copies
+Everything is stored in `~/.claude/open-loops/` (change it with the
+`OPEN_LOOPS_HOME` environment variable): one small file per item, copies
 of attached artifacts, and a record of the running page server. Finished items
 stay in History until you press "Clear history" on the page. An item you
 dismissed stays until Claude has been told about it. To remove

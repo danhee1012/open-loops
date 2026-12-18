@@ -1,14 +1,14 @@
-# Concise Tracker Implementation Plan
+# Open Loops Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A Claude Code plugin that records each thing the AI needs from the person as an item on a local browser page, lets them answer there, and delivers the answers back to the AI on its next turn.
 
-**Architecture:** Items are one JSON file each under `~/.claude/concise-tracker/`. A `tracker` CLI writes items and starts a small localhost HTTP server that serves the page and a JSON API. Two hooks (`UserPromptSubmit`, `SessionStart`) call the CLI to hand answers and outstanding items to the AI.
+**Architecture:** Items are one JSON file each under `~/.claude/open-loops/`. A `tracker` CLI writes items and starts a small localhost HTTP server that serves the page and a JSON API. Two hooks (`UserPromptSubmit`, `SessionStart`) call the CLI to hand answers and outstanding items to the AI.
 
 **Tech Stack:** Node.js 18+, ES modules, no npm dependencies, `node:test`, plain HTML/CSS/JS page.
 
-**Spec:** `docs/superpowers/specs/2026-12-15-concise-tracker-design.md` — read it first; this plan does not repeat it.
+**Spec:** `docs/superpowers/specs/2026-12-15-open-loops-design.md` — read it first; this plan does not repeat it.
 
 ## Global Constraints
 
@@ -50,7 +50,7 @@ bin/tracker                     executable shim → src/cli.js
 web/index.html, app.js, render.js, style.css
 .claude-plugin/plugin.json, marketplace.json
 hooks/hooks.json
-skills/concise-tracker/SKILL.md
+skills/open-loops/SKILL.md
 skills/open/SKILL.md
 test/*.test.js
 README.md, LICENSE, .gitignore
@@ -66,11 +66,11 @@ README.md, LICENSE, .gitignore
 
 **Interfaces:**
 - Produces, `src/constants.js`:
-  - `APP_NAME = 'concise-tracker'`, `DEFAULT_PORT = 4517`
+  - `APP_NAME = 'open-loops'`, `DEFAULT_PORT = 4517`
   - `LIMITS = { title: 120, detail: 600, options: 6, artifacts: 8, artifactBytes: 10 * 1024 * 1024, reply: 2000, hookChars: 8000 }`
   - `KINDS = ['confirm', 'question', 'feedback']`
   - `STATUS = { OPEN: 'open', ANSWERED: 'answered', DELIVERED: 'delivered', DONE: 'done', DISMISSED: 'dismissed' }`
-  - `storeRoot(env = process.env): string` — `env.CONCISE_TRACKER_HOME` or `~/.claude/<APP_NAME>`
+  - `storeRoot(env = process.env): string` — `env.OPEN_LOOPS_HOME` or `~/.claude/<APP_NAME>`
 - Produces, `src/store.js`:
   - `class ValidationError extends Error`, `class ConflictError extends Error`, `class NotFoundError extends Error`
   - `newId(): string` — 6 lowercase base36 characters
@@ -86,7 +86,7 @@ README.md, LICENSE, .gitignore
 
 - [ ] **Step 1: Write `package.json` and `.gitignore`**
 
-`package.json`: `"name": "concise-tracker"`, `"version": "0.1.0"`, `"type": "module"`, `"license": "MIT"`, `"engines": { "node": ">=18" }`, scripts `"test": "node --test test/"` and `"coverage": "node --test --experimental-test-coverage test/"`. `.gitignore`: `node_modules/`, `coverage/`, `.DS_Store`.
+`package.json`: `"name": "open-loops"`, `"version": "0.1.0"`, `"type": "module"`, `"license": "MIT"`, `"engines": { "node": ">=18" }`, scripts `"test": "node --test test/"` and `"coverage": "node --test --experimental-test-coverage test/"`. `.gitignore`: `node_modules/`, `coverage/`, `.DS_Store`.
 
 - [ ] **Step 2: Write the failing tests in `test/store.test.js`**
 
@@ -106,7 +106,7 @@ Each test makes its own temp root. Tests and their assertions:
 - `listItems skips a corrupt file and reports it` — write `items/bad.json` containing `{oops`; result `unreadable` deep-equals `['bad.json']`, `items.length` is the valid count.
 - `twenty concurrent creates all survive` — `Promise.all` of 20 `createItem`; `listItems` returns 20 distinct ids.
 - `clearHistory deletes done and dismissed items and their artifact folders, keeps the rest` — returns `2`; an `open` item remains; `artifacts/<doneId>` no longer exists.
-- `storeRoot honours CONCISE_TRACKER_HOME` — `storeRoot({ CONCISE_TRACKER_HOME: '/x/y' }) === '/x/y'`.
+- `storeRoot honours OPEN_LOOPS_HOME` — `storeRoot({ OPEN_LOOPS_HOME: '/x/y' }) === '/x/y'`.
 
 - [ ] **Step 3: Run `npm test`** — expect failures: cannot find module `../src/store.js`.
 
@@ -183,7 +183,7 @@ Stored file name is `<index>-<basename>` with any character outside `[A-Za-z0-9.
 Output formats (exact; the bracketed prefix is `[${APP_NAME}]`):
 
 ```
-[concise-tracker] 3 responses from the user:
+[open-loops] 3 responses from the user:
 - k3f9x2 [storefront] "Approve shop tab layout?" → APPROVE — note: "make tabs wider"
 - p8w1aa [docs-site] "Which auth provider?" → Supabase
 - q1q1q1 [docs-site] "Rename the config file?" → DISMISSED (the user chose not to answer)
@@ -193,7 +193,7 @@ Act on these, then run: tracker done k3f9x2 p8w1aa q1q1q1
 A feedback or free-text answer renders as `→ "the text"`; verdicts as `APPROVE`/`REJECT`; a choice plus text as `→ Supabase — note: "…"`.
 
 ```
-[concise-tracker] 3 items outstanding for this folder:
+[open-loops] 3 items outstanding for this folder:
 - 2 waiting on the user (run: tracker open)
 - 1 answered and delivered, not yet marked done: k3f9x2 "Approve shop tab layout?" → APPROVE
 ```
@@ -201,9 +201,9 @@ A feedback or free-text answer renders as `→ "the text"`; verdicts as `APPROVE
 `formatSession` always starts with the standing instruction below (exported as `STANDING_INSTRUCTION`, built from `APP_NAME`), followed by the outstanding block only when there are matching items:
 
 ```
-[concise-tracker] Active. When you need a confirmation, a decision, or
+[open-loops] Active. When you need a confirmation, a decision, or
 feedback from the user, add each one with `tracker add` (see the
-concise-tracker skill) instead of asking in chat, and keep the reply short.
+open-loops skill) instead of asking in chat, and keep the reply short.
 A single trivial question may stay in chat. The user can turn this off for
 the session by saying so.
 ```
@@ -314,7 +314,7 @@ Static files come from a fixed allow-list map of URL path to file name, not from
   - `ensureServer(root, { version, pluginRoot }): Promise<{ port, url, started: boolean }>`
   - `stopServer(root): Promise<boolean>`
   - `runServer(root, { port?, version, pluginRoot }): Promise<http.Server>` — foreground; tries `DEFAULT_PORT` then the next 20 ports, writes `<root>/server.json`, removes it on `SIGTERM`/`SIGINT`
-  - `openBrowser(url, env): void` — `open` on macOS, `xdg-open` on Linux; skipped when `env.CONCISE_TRACKER_NO_OPEN` is set
+  - `openBrowser(url, env): void` — `open` on macOS, `xdg-open` on Linux; skipped when `env.OPEN_LOOPS_NO_OPEN` is set
 - Produces, `src/cli.js`:
   - `parseArgs(argv: string[]): { command, flags, positionals }` — repeatable flags `--option`, `--artifact`, `--text-artifact` collect into arrays
   - `resolveProject(cwd, flagValue?): Promise<{ project, cwd }>` — per the spec: flag, else git top-level folder name, else folder name; `cwd` is the git top-level when inside a repo
@@ -334,7 +334,7 @@ Version comes from `package.json`. `pluginRoot` is the repo root resolved from `
 
 - [ ] **Step 1: Write the failing tests**
 
-`test/cli.test.js` calls `main` with a fake `io` (arrays collecting output, `env` with `CONCISE_TRACKER_HOME` set to a temp root and `CONCISE_TRACKER_NO_OPEN=1`):
+`test/cli.test.js` calls `main` with a fake `io` (arrays collecting output, `env` with `OPEN_LOOPS_HOME` set to a temp root and `OPEN_LOOPS_NO_OPEN=1`):
 - `parseArgs collects repeated flags into arrays`.
 - `add creates an item with options and artifacts and prints its id and the page url`.
 - `add with a title over 120 characters exits 1 and says what to shorten` — stderr includes `120`; no item file was written.
@@ -385,7 +385,7 @@ The background server is `spawn(process.execPath, [binPath, 'serve'], { detached
   - `groupItems(items): { open: { project, items }[], answered: Item[], delivered: Item[], history: Item[] }` — `open` grouped by project in first-seen order; `history` is `done` and `dismissed`, newest first
   - `timeAgo(iso: string, now: number): string` — `just now`, `5m ago`, `3h ago`, `2d ago`
   - `answerSummary(item): string` — `Approve`, `Reject`, the choice, or the reply text cut to 80 characters
-  - `displayName(appName: string): string` — `concise-tracker` → `Concise Tracker`
+  - `displayName(appName: string): string` — `open-loops` → `Open Loops`
 
 Page behaviour (layout per the spec's sketch):
 - Polls `/api/items` every 2 seconds; a failed poll shows a `Disconnected — retrying` banner and never clears a reply box.
@@ -421,7 +421,7 @@ Page behaviour (layout per the spec's sketch):
 
 - [ ] **Step 5: Check the page by hand**
 
-With `CONCISE_TRACKER_HOME` set to a scratch folder: add one item of each kind, including a title of `<img src=x onerror=alert(1)>`, with an image, an HTML file, a markdown file, a diff, and a URL attached. Run `tracker open`. Confirm: nothing executes from the title; each artifact renders; typing in a reply box survives several polls; Approve moves the item to "Answered"; Undo returns it; stopping the server shows the disconnected banner; dark mode is readable. Save a screenshot of the page to `docs/screenshot.png` for the README.
+With `OPEN_LOOPS_HOME` set to a scratch folder: add one item of each kind, including a title of `<img src=x onerror=alert(1)>`, with an image, an HTML file, a markdown file, a diff, and a URL attached. Run `tracker open`. Confirm: nothing executes from the title; each artifact renders; typing in a reply box survives several polls; Approve moves the item to "Answered"; Undo returns it; stopping the server shows the disconnected banner; dark mode is readable. Save a screenshot of the page to `docs/screenshot.png` for the README.
 
 - [ ] **Step 6: Commit** — `feat: add tracker page`
 
@@ -430,17 +430,17 @@ With `CONCISE_TRACKER_HOME` set to a scratch folder: add one item of each kind, 
 ### Task 7: Plugin packaging, whole-loop test, docs
 
 **Files:**
-- Create: `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, `skills/concise-tracker/SKILL.md`, `skills/open/SKILL.md`, `README.md`, `LICENSE`
+- Create: `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, `skills/open-loops/SKILL.md`, `skills/open/SKILL.md`, `README.md`, `LICENSE`
 - Test: `test/loop.test.js`, `test/packaging.test.js`
 
 **Interfaces:**
 - Consumes: the `tracker` executable.
 
 Fixed content:
-- `plugin.json`: `name` `concise-tracker`, `version` matching `package.json`, a one-sentence `description`, `author.name` `danhee1012`, `license` `MIT`. No email.
-- `marketplace.json`: `name` `concise-tracker`, `owner.name` `danhee1012`, `plugins: [{ name: 'concise-tracker', source: './', description }]`.
+- `plugin.json`: `name` `open-loops`, `version` matching `package.json`, a one-sentence `description`, `author.name` `danhee1012`, `license` `MIT`. No email.
+- `marketplace.json`: `name` `open-loops`, `owner.name` `danhee1012`, `plugins: [{ name: 'open-loops', source: './', description }]`.
 - `hooks/hooks.json`: top-level `"hooks"` key. `UserPromptSubmit` → `node "${CLAUDE_PLUGIN_ROOT}/bin/tracker" hook prompt`. `SessionStart` with matcher `startup|resume|clear|compact|fork` → `node "${CLAUDE_PLUGIN_ROOT}/bin/tracker" hook session`. Timeout 10 seconds each.
-- `skills/concise-tracker/SKILL.md`: frontmatter `name: concise-tracker` and a `description` that triggers when the AI is about to ask the person for a confirmation, a decision, or feedback, especially several at once or with artifacts. Body covers the five rules in the spec's "The skill" section, the `tracker add` syntax with one example per kind, the `--project` rule for sessions launched from a parent folder, and what to do when a `[concise-tracker]` block arrives. Under 80 lines.
+- `skills/open-loops/SKILL.md`: frontmatter `name: open-loops` and a `description` that triggers when the AI is about to ask the person for a confirmation, a decision, or feedback, especially several at once or with artifacts. Body covers the five rules in the spec's "The skill" section, the `tracker add` syntax with one example per kind, the `--project` rule for sessions launched from a parent folder, and what to do when a `[open-loops]` block arrives. Under 80 lines.
 - `skills/open/SKILL.md`: frontmatter `name: open`, description "Open the tracker page in the browser"; body: run `tracker open` and report the URL.
 - `README.md`: what it is and the problem it solves, the screenshot, install commands from the spec, a 5-line "how the loop works", CLI reference, where data is stored and how to remove it, the privacy note (local only; HTML artifacts may load remote resources), macOS/Linux only, the spec's "Later features" list as a roadmap. No personal paths.
 - `LICENSE`: MIT, copyright holder `danhee1012`, year 2026.
@@ -463,7 +463,7 @@ Fixed content:
 - `the session hook matcher lists all five start kinds`.
 - `both skills have name and description frontmatter`.
 - `no committed file contains an email address or a home-directory path` — scan every file from `git ls-files` except `docs/superpowers/` and `test/packaging.test.js` for `/[\w.+-]+@[\w-]+\.[a-z]{2,}/i` and `/\/Users\/\w|\/home\/\w/`; expect no matches.
-- `the project name is hard-coded only where allowed` — search `src/`, `web/`, `bin/` for `concise-tracker` (case-sensitive, so the `CONCISE_TRACKER_` env prefix is exempt); the only hit is the `APP_NAME` line in `src/constants.js`.
+- `the project name is hard-coded only where allowed` — search `src/`, `web/`, `bin/` for `open-loops` (case-sensitive, so the `OPEN_LOOPS_` env prefix is exempt); the only hit is the `APP_NAME` line in `src/constants.js`.
 
 - [ ] **Step 2: Run `npm test`** — expect the new tests to fail on missing files.
 
@@ -473,7 +473,7 @@ Fixed content:
 
 - [ ] **Step 5: Try the plugin for real**
 
-Run `claude --plugin-dir <repo>` in a scratch folder. Confirm: `/concise-tracker:open` opens the page; asking Claude to "ask me two questions using the tracker" produces two items; answering one in the page and sending any message makes Claude act on it and run `tracker done`; after `/clear`, the session-start summary lists the other item. Record anything that does not match the spec as a failing test before fixing it.
+Run `claude --plugin-dir <repo>` in a scratch folder. Confirm: `/open-loops:open` opens the page; asking Claude to "ask me two questions using the tracker" produces two items; answering one in the page and sending any message makes Claude act on it and run `tracker done`; after `/clear`, the session-start summary lists the other item. Record anything that does not match the spec as a failing test before fixing it.
 
 - [ ] **Step 6: Commit** — `feat: package as a Claude Code plugin`
 

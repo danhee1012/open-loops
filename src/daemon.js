@@ -135,7 +135,7 @@ function spawnServer(root, pluginRoot, port) {
   const child = spawn(process.execPath, args, {
     detached: true,
     stdio: 'ignore',
-    env: { ...process.env, CONCISE_TRACKER_HOME: root },
+    env: { ...process.env, OPEN_LOOPS_HOME: root },
   });
   child.on('error', () => {});
   child.unref();
@@ -210,7 +210,7 @@ export async function stopServer(root) {
 }
 
 export function openBrowser(url, env = process.env) {
-  if (env.CONCISE_TRACKER_NO_OPEN) return false;
+  if (env.OPEN_LOOPS_NO_OPEN) return false;
   const command = process.platform === 'darwin' ? 'open' : 'xdg-open';
   const child = spawn(command, [url], { detached: true, stdio: 'ignore' });
   child.on('error', () => {});

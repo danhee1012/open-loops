@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 /** The project name lives here and in the manifests only; rename in one place. */
-export const APP_NAME = 'concise-tracker';
+export const APP_NAME = 'open-loops';
 export const DEFAULT_PORT = 4517;
 
 export const LIMITS = Object.freeze({
@@ -29,5 +29,5 @@ export const STATUS = Object.freeze({
 export const ID_PATTERN = /^[a-z0-9]{6}$/;
 
 export function storeRoot(env = process.env) {
-  return env.CONCISE_TRACKER_HOME || path.join(os.homedir(), '.claude', APP_NAME);
+  return env.OPEN_LOOPS_HOME || path.join(os.homedir(), '.claude', APP_NAME);
 }

@@ -1,4 +1,4 @@
-# Concise Tracker — Design
+# Open Loops — Design
 
 Date: 2026-12-15
 Status: approved 2026-12-16
@@ -9,7 +9,7 @@ AI coding sessions often ask for many confirmations, answers, and pieces of
 feedback at once, wrapped in long replies and many artifacts. The person loses
 track of what they still owe a response on, and context is missed.
 
-Concise Tracker is a feedback loop that pulls those requests out of the chat:
+Open Loops is a feedback loop that pulls those requests out of the chat:
 
 1. The AI records each thing it needs from the person as one short item, with
    the reference material attached.
@@ -78,7 +78,7 @@ later.
 
 ## Decisions made with the person
 
-- Name: `concise-tracker` for now. The person may rename it before the public
+- Name: `open-loops` for now. The person may rename it before the public
   repo is created, so the name is defined in one place (plugin manifest plus
   one constants module) and never hard-coded elsewhere.
 - Public GitHub repo, grown feature by feature.
@@ -99,7 +99,7 @@ The repo is a Claude Code plugin that is also its own marketplace:
 ```
 .claude-plugin/plugin.json
 .claude-plugin/marketplace.json
-skills/concise-tracker/SKILL.md
+skills/open-loops/SKILL.md
 skills/open/SKILL.md
 hooks/hooks.json
 bin/tracker               executable shim (shebang, CommonJS, imports src/cli.js)
@@ -112,16 +112,16 @@ web/index.html, app.js, style.css
 test/
 ```
 
-Install in one command: `/plugin install danhee1012/concise-tracker`
-(older Claude Code: `/plugin marketplace add danhee1012/concise-tracker`, then
-`/plugin install concise-tracker@concise-tracker`). Installing brings the skill
+Install in one command: `/plugin install danhee1012/open-loops`
+(older Claude Code: `/plugin marketplace add danhee1012/open-loops`, then
+`/plugin install open-loops@open-loops`). Installing brings the skill
 and the hooks together, so there is no manual settings edit.
 
-`marketplace.json`: name `concise-tracker`, owner name `danhee1012`, one
+`marketplace.json`: name `open-loops`, owner name `danhee1012`, one
 plugin with `"source": "./"`. Licence: MIT. No email addresses anywhere.
 
 Publishing is part of the work: the last step creates the public repo
-`danhee1012/concise-tracker` and pushes. Commits use the GitHub noreply
+`danhee1012/open-loops` and pushes. Commits use the GitHub noreply
 address already configured in the local repo.
 
 Language: plain JavaScript on Node 18+, ES modules, no npm dependencies, no
@@ -129,7 +129,7 @@ build step. Tests use the built-in `node:test`.
 
 ### Storage
 
-Root: `~/.claude/concise-tracker/` (override with `CONCISE_TRACKER_HOME`).
+Root: `~/.claude/open-loops/` (override with `OPEN_LOOPS_HOME`).
 
 ```
 items/<id>.json           one file per item
@@ -247,7 +247,7 @@ connected (so it does not spawn a tab per item).
 Page layout:
 
 ```
-Concise Tracker                          3 open · 5 in history
+Open Loops                          3 open · 5 in history
 ──────────────────────────────────────────────────────────────
 storefront
   ⏳ confirm   Approve shop tab layout?                  2m ago
@@ -273,7 +273,7 @@ History (5)  ▸
 - `feedback` shows a reply box only.
 - An answered item moves to "Answered, waiting for Claude" and can be undone
   until it has been delivered.
-- The tab title shows the open count, e.g. `(3) Concise Tracker`.
+- The tab title shows the open count, e.g. `(3) Open Loops`.
 - Light and dark follow the system setting.
 
 ### Hooks
@@ -289,7 +289,7 @@ prints them as a short block the AI sees, and then marks them `delivered`
 nothing, so it costs no tokens.
 
 ```
-[concise-tracker] 2 responses from the user:
+[open-loops] 2 responses from the user:
 - k3f9x2 [storefront] "Approve shop tab layout?" → APPROVE — note: "make tabs wider"
 - p8w1aa [docs-site] "Which auth provider?" → Supabase
 Act on these, then run: tracker done k3f9x2 p8w1aa
@@ -310,9 +310,9 @@ items, so that use of the tracker does not depend on the AI noticing that the
 skill applies (the person chose always-on):
 
 ```
-[concise-tracker] Active. When you need a confirmation, a decision, or
+[open-loops] Active. When you need a confirmation, a decision, or
 feedback from the user, add each one with `tracker add` (see the
-concise-tracker skill) instead of asking in chat, and keep the reply short.
+open-loops skill) instead of asking in chat, and keep the reply short.
 A single trivial question may stay in chat. The user can turn this off for
 the session by saying so.
 ```
@@ -356,7 +356,7 @@ the 30-second hook timeout.
 - When responses arrive, act on them and run `tracker done`.
 - A single trivial question mid-conversation can stay in chat.
 
-The plugin also ships a second skill, `/concise-tracker:open`, that opens the
+The plugin also ships a second skill, `/open-loops:open`, that opens the
 page (plugin commands are always prefixed with the plugin name).
 
 ### Error handling
