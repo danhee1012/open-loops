@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   escapeHtml, renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
+  sessionKey, groupSessions, itemsForSession, resolveTheme,
 } from '../web/render.js';
 
 const item = (overrides) => ({
@@ -100,4 +101,59 @@ test('answerSummary shortens a long reply to 80 characters', () => {
 test('displayName turns a hyphenated name into title case', () => {
   assert.equal(displayName('open-loops'), 'Open Loops');
   assert.equal(displayName(''), 'Tracker');
+});
+
+test('sessionKey uses the session id, or the project when an item has none', () => {
+  assert.equal(sessionKey(item({ sessionId: 's-1' })), 's-1');
+  assert.equal(sessionKey(item({ project: 'demo' })), 'project:demo');
+});
+
+test('groupSessions counts what each session still has open and waiting', () => {
+  const sessions = groupSessions([
+    item({ id: 'a1', sessionId: 's-a', project: 'storefront', cwd: '/w/storefront' }),
+    item({ id: 'a2', sessionId: 's-a', project: 'storefront', status: 'answered' }),
+    item({ id: 'a3', sessionId: 's-a', project: 'storefront', status: 'done' }),
+    item({ id: 'b1', sessionId: 's-b', project: 'docs-site', status: 'delivered' }),
+  ]);
+  const a = sessions.find((session) => session.key === 's-a');
+  assert.deepEqual(
+    { open: a.open, waiting: a.waiting, total: a.total, projects: a.projects, cwd: a.cwd, active: a.active },
+    { open: 1, waiting: 1, total: 3, projects: ['storefront'], cwd: '/w/storefront', active: true },
+  );
+  const b = sessions.find((session) => session.key === 's-b');
+  assert.deepEqual({ open: b.open, waiting: b.waiting, active: b.active }, { open: 0, waiting: 1, active: true });
+});
+
+test('groupSessions lists sessions with open items first, then the most recent, finished ones last', () => {
+  const sessions = groupSessions([
+    item({ id: 'f1', sessionId: 's-finished', status: 'done', updatedAt: '2026-01-09T00:00:00.000Z' }),
+    item({ id: 'w1', sessionId: 's-waiting', status: 'answered', updatedAt: '2026-01-08T00:00:00.000Z' }),
+    item({ id: 'o1', sessionId: 's-old-open', updatedAt: '2026-01-02T00:00:00.000Z' }),
+    item({ id: 'o2', sessionId: 's-new-open', updatedAt: '2026-01-05T00:00:00.000Z' }),
+  ]);
+  assert.deepEqual(sessions.map((session) => session.key), ['s-new-open', 's-old-open', 's-waiting', 's-finished']);
+  assert.equal(sessions.at(-1).active, false);
+});
+
+test('groupSessions takes the start time from the earliest item and names every project', () => {
+  const [session] = groupSessions([
+    item({ id: 'x1', sessionId: 's', project: 'api', createdAt: '2026-01-03T00:00:00.000Z' }),
+    item({ id: 'x2', sessionId: 's', project: 'web', createdAt: '2026-01-01T00:00:00.000Z' }),
+  ]);
+  assert.equal(session.startedAt, '2026-01-01T00:00:00.000Z');
+  assert.deepEqual(session.projects, ['api', 'web']);
+});
+
+test('itemsForSession keeps one session, or everything when none is chosen', () => {
+  const items = [item({ id: 'a', sessionId: 's-a' }), item({ id: 'b', sessionId: 's-b' })];
+  assert.deepEqual(itemsForSession(items, 's-a').map((entry) => entry.id), ['a']);
+  assert.deepEqual(itemsForSession(items, null).map((entry) => entry.id), ['a', 'b']);
+});
+
+test('resolveTheme follows the system unless light or dark was chosen', () => {
+  assert.equal(resolveTheme('auto', true), 'dark');
+  assert.equal(resolveTheme('auto', false), 'light');
+  assert.equal(resolveTheme('light', true), 'light');
+  assert.equal(resolveTheme('dark', false), 'dark');
+  assert.equal(resolveTheme('nonsense', false), 'light');
 });
