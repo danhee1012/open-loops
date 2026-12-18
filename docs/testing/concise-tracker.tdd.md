@@ -32,6 +32,31 @@ Note on task 7: `test/loop.test.js` passed on first run. It drives code built
 in tasks 1 to 5 through the real executable and HTTP, so it is a confirmation
 of the whole, not a reproducer.
 
+## Review round
+
+After task 7, a code review and a security review were run. Their findings
+were reproduced as failing tests first (two `test:` commits, 6 and 7 tests
+failing), then fixed (148 pass).
+
+| Finding | Fix | Test |
+|---------|-----|------|
+| Another website could frame the page and trick clicks | `frame-ancestors 'none'` and `X-Frame-Options: DENY`; artifacts framable by the page only | `server.test.js` |
+| Parallel `tracker add` calls each started a server (reproduced: 4 servers) | lock file around check-and-start; `serve` refuses a second server | `daemon.test.js` |
+| A reply changed during delivery could be marked delivered unseen | delivery checks the answer's timestamp | `store.test.js` |
+| "Clear history" could delete a dismissal the AI had not been told about | only done items and delivered dismissals are cleared | `store.test.js` |
+| `tracker done` on an undelivered answer discarded it | left as is and reported | `store.test.js`, `cli.test.js` |
+| A hidden tab looked closed after 6 s, so each add opened a new tab | 90 s window, and the page reports when it closes | `server.test.js` |
+| Unreadable item files were invisible to the hook | logged to `hook.log` | `hook.test.js` |
+| A crafted `server.json` pid could signal other processes | pid must be greater than 1 | `daemon.test.js` |
+| Control characters survived into the AI's context | stripped | `hook.test.js` |
+| Item files with invalid ids were trusted | reported as unreadable | `store.test.js` |
+| No request timeout | 15 s | `server.test.js` |
+
+Not fixed, by choice: an Undo that lands in the few milliseconds while a hook
+is delivering can leave the item open after the AI already received the
+answer (the AI then gets it a second time; nothing is lost). Artifact iframes
+reload when the item list changes.
+
 ## What the passing tests guarantee
 
 | # | Guarantee | Where | Type |
@@ -55,8 +80,8 @@ of the whole, not a reproducer.
 
 ## Coverage
 
-`npm run coverage`: 135 tests pass; all files 98.79% lines, 93.25% branches,
-97.62% functions. Lowest file: `src/daemon.js` at 96.65% lines.
+`npm run coverage`: 148 tests pass; all files 98.86% lines, 93.77% branches,
+97.31% functions.
 
 ## Checked by hand, not by automated tests
 

@@ -73,7 +73,8 @@ qualify, the first to take a turn gets the answer.
 Everything is stored in `~/.claude/concise-tracker/` (change it with the
 `CONCISE_TRACKER_HOME` environment variable): one small file per item, copies
 of attached artifacts, and a record of the running page server. Finished items
-stay in History until you press "Clear history" on the page. To remove
+stay in History until you press "Clear history" on the page. An item you
+dismissed stays until Claude has been told about it. To remove
 everything, run `tracker stop` and delete that folder.
 
 ## Privacy and safety
