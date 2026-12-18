@@ -1,0 +1,17 @@
+{
+  "name": "concise-tracker",
+  "version": "0.1.0",
+  "description": "A local page that lists what your AI coding session is waiting on you for, and sends your answers back.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "tracker": "bin/tracker"
+  },
+  "scripts": {
+    "test": "node --test",
+    "coverage": "node --test --experimental-test-coverage"
+  }
+}
