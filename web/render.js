@@ -125,3 +125,45 @@ export function displayName(appName) {
   if (words.length === 0) return 'Tracker';
   return words.map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
 }
+
+const ACTIVE = ['open', 'answered', 'delivered'];
+
+/** Items without a session id (older ones) are grouped by project instead. */
+export function sessionKey(item) {
+  return item.sessionId || `project:${item.project}`;
+}
+
+function summarizeSession(key, own) {
+  const open = own.filter((item) => item.status === 'open').length;
+  const waiting = own.filter((item) => item.status === 'answered' || item.status === 'delivered').length;
+  return {
+    key,
+    projects: [...new Set(own.map((item) => item.project))],
+    cwd: own[0].cwd ?? '',
+    startedAt: own.map((item) => item.createdAt).sort()[0],
+    lastAt: own.map((item) => item.updatedAt).sort().at(-1),
+    open,
+    waiting,
+    total: own.length,
+    active: own.some((item) => ACTIVE.includes(item.status)),
+  };
+}
+
+const sessionRank = (session) => (session.open > 0 ? 0 : session.active ? 1 : 2);
+
+/** One entry per session: open ones first, then waiting ones, then finished, newest first within each. */
+export function groupSessions(items) {
+  const keys = [...new Set(items.map(sessionKey))];
+  return keys
+    .map((key) => summarizeSession(key, items.filter((item) => sessionKey(item) === key)))
+    .sort((a, b) => sessionRank(a) - sessionRank(b) || b.lastAt.localeCompare(a.lastAt));
+}
+
+export function itemsForSession(items, key) {
+  return key ? items.filter((item) => sessionKey(item) === key) : items;
+}
+
+export function resolveTheme(choice, systemIsDark) {
+  if (choice === 'light' || choice === 'dark') return choice;
+  return systemIsDark ? 'dark' : 'light';
+}

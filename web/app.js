@@ -1,9 +1,14 @@
 import {
   renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
+  groupSessions, itemsForSession, resolveTheme,
 } from './render.js';
 
 const POLL_MS = 2000;
-const KIND_LABELS = { confirm: 'Confirm', question: 'Question', feedback: 'Feedback' };
+const KIND_LABELS = { confirm: 'Yes or no', question: 'Choice', feedback: 'Feedback' };
+const THEME_KEY = 'theme';
+const THEMES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
+const FINISHED_LIMIT = 8;
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const WEB_LINK = /^https?:\/\//i;
 
 // View state that must survive a re-render: half-typed replies, open artifacts, notices.
@@ -19,7 +24,40 @@ const view = {
   requestSeq: 0,
   historyOpen: false,
   confirmingClear: false,
+  session: decodeURIComponent(window.location.hash.slice(1)) || null,
+  theme: readTheme(),
 };
+
+function readTheme() {
+  try {
+    return window.localStorage.getItem(THEME_KEY) ?? 'auto';
+  } catch {
+    // Storage is blocked in this browser: follow the system setting.
+    return 'auto';
+  }
+}
+
+function applyTheme() {
+  document.documentElement.dataset.theme = resolveTheme(view.theme, darkQuery.matches);
+}
+
+function setTheme(choice) {
+  view.theme = choice;
+  try {
+    window.localStorage.setItem(THEME_KEY, choice);
+  } catch {
+    // Storage is blocked: the choice still applies until the page is closed.
+  }
+  applyTheme();
+  render();
+}
+
+function selectSession(key) {
+  view.session = key;
+  window.history.replaceState(null, '', key ? `#${encodeURIComponent(key)}` : window.location.pathname);
+  render();
+  window.scrollTo(0, 0);
+}
 
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -216,25 +254,27 @@ function notice(item) {
   return message ? h('p', { class: 'notice', role: 'status', text: message }) : null;
 }
 
+const since = (iso) => h('time', { 'data-time': iso, text: timeAgo(iso, Date.now()) });
+
 function openCard(item) {
-  return h('article', { class: 'card' },
-    h('header', { class: 'card-head' },
-      h('span', { class: `badge ${item.kind}`, text: KIND_LABELS[item.kind] ?? item.kind }),
+  return h('article', { class: 'loop' },
+    h('span', { class: 'ring', 'aria-hidden': 'true' }),
+    h('div', { class: 'loop-body' },
       h('h3', { text: item.title }),
-      h('time', { class: 'muted', 'data-time': item.createdAt, text: timeAgo(item.createdAt, Date.now()) }),
+      h('p', { class: 'meta' }, `${KIND_LABELS[item.kind] ?? item.kind}, asked `, since(item.createdAt)),
+      item.detail ? h('div', { class: 'markdown detail', html: renderMarkdown(item.detail) }) : null,
+      artifacts(item),
+      controls(item),
+      notice(item),
     ),
-    item.detail ? h('div', { class: 'markdown detail', html: renderMarkdown(item.detail) }) : null,
-    artifacts(item),
-    controls(item),
-    notice(item),
   );
 }
 
 function summaryRow(item, action) {
   return h('li', { class: 'row' },
-    h('span', { class: 'row-project', text: item.project }),
-    h('span', { class: 'row-title', text: item.title }),
-    h('span', { class: 'row-answer', text: `→ ${answerSummary(item)}` }),
+    h('span', { class: 'ring closed', 'aria-hidden': 'true' }),
+    h('span', { class: 'row-title' }, item.title, h('span', { class: 'row-project', text: item.project })),
+    h('span', { class: 'row-answer', text: answerSummary(item) }),
     action ?? null,
     notice(item),
   );
@@ -286,30 +326,88 @@ function historySection(items) {
 
 function banners(data) {
   return [
-    view.connected ? null : h('p', { class: 'banner', role: 'status', text: 'Disconnected — retrying' }),
+    view.connected ? null : h('p', { class: 'banner', role: 'status', text: 'Lost the connection. Trying again.' }),
     data.unreadable.length > 0
       ? h('p', { class: 'banner', role: 'status', text: `Could not read ${data.unreadable.length} items` })
       : null,
   ];
 }
 
+const sessionName = (session) => session.projects.join(', ');
+
+function sessionButton(key, label, sub, count) {
+  const isSelected = view.session === key;
+  return h('button', {
+    class: isSelected ? 'session selected' : 'session', type: 'button',
+    'aria-current': isSelected ? 'true' : null, 'data-key': `session:${key ?? 'all'}`,
+    onclick: () => selectSession(key),
+  },
+  h('span', { class: count > 0 ? 'ring' : 'ring closed', 'aria-hidden': 'true' }),
+  h('span', { class: 'session-text' },
+    h('span', { class: 'session-name', text: label }),
+    sub ? h('span', { class: 'session-sub' }, 'started ', since(sub)) : null),
+  count > 0 ? h('span', { class: 'count', title: `${count} waiting on you`, text: String(count) }) : null);
+}
+
+function themeSwitch() {
+  return h('div', { class: 'theme', role: 'group', 'aria-label': 'Theme' },
+    THEMES.map(([choice, label]) => h('button', {
+      type: 'button', 'aria-pressed': String(view.theme === choice), 'data-key': `theme:${choice}`,
+      onclick: () => setTheme(choice), text: label,
+    })));
+}
+
+function sidebar(name, sessions, openCount) {
+  const entry = (session) => sessionButton(session.key, sessionName(session), session.startedAt, session.open);
+  const finished = sessions.filter((session) => !session.active).slice(0, FINISHED_LIMIT);
+  return h('aside', { class: 'side' },
+    h('h1', { text: name }),
+    h('nav', { 'aria-label': 'Sessions' },
+      sessionButton(null, 'All sessions', null, openCount),
+      sessions.filter((session) => session.active).map(entry),
+      finished.length > 0 ? h('p', { class: 'side-label', text: 'Finished' }) : null,
+      finished.map(entry)),
+    themeSwitch());
+}
+
+function paneHead(current, openCount) {
+  const waiting = openCount > 0 ? `${openCount} waiting on you` : 'Nothing is waiting on you';
+  return h('header', { class: 'pane-head' },
+    h('h2', { class: 'pane-title', text: current ? sessionName(current) : 'All sessions' }),
+    current
+      ? h('p', { class: 'meta' }, `${waiting}, started `, since(current.startedAt))
+      : h('p', { class: 'meta', text: waiting }),
+    current?.cwd ? h('p', { class: 'path', text: current.cwd }) : null);
+}
+
+function openLoops(current, sessions, items) {
+  const open = items.filter((item) => item.status === 'open');
+  if (open.length === 0) {
+    return [h('p', { class: 'empty', text: 'Claude adds its questions here as it works.' })];
+  }
+  if (current) return [h('section', { class: 'loops' }, open.map(openCard))];
+  return sessions.filter((session) => session.open > 0).map((session) => h('section', { class: 'loops' },
+    h('h3', { class: 'group-name' }, sessionName(session), h('span', { class: 'meta' }, ' started ', since(session.startedAt))),
+    itemsForSession(open, session.key).map(openCard)));
+}
+
 function build(data) {
-  const groups = groupItems(data.items);
-  const openCount = groups.open.reduce((total, group) => total + group.items.length, 0);
+  const sessions = groupSessions(data.items);
+  const current = sessions.find((session) => session.key === view.session) ?? null;
+  const items = itemsForSession(data.items, current?.key ?? null);
+  const groups = groupItems(items);
+  const totalOpen = sessions.reduce((total, session) => total + session.open, 0);
   const name = displayName(data.app);
-  document.title = openCount > 0 ? `(${openCount}) ${name}` : name;
+  document.title = totalOpen > 0 ? `(${totalOpen}) ${name}` : name;
   return [
-    h('header', { class: 'top' },
-      h('h1', { text: name }),
-      h('p', { class: 'muted', text: `${openCount} open · ${groups.history.length} in history` })),
-    ...banners(data),
-    openCount === 0 ? h('p', { class: 'empty', text: 'Nothing waiting on you.' }) : null,
-    ...groups.open.map((group) => h('section', {},
-      h('h2', { text: group.project }),
-      group.items.map(openCard))),
-    section('Answered, waiting for Claude', groups.answered, undoButton),
-    section('Delivered, Claude is working on it', groups.delivered),
-    historySection(groups.history),
+    sidebar(name, sessions, totalOpen),
+    h('main', { class: 'pane' },
+      paneHead(current, current ? current.open : totalOpen),
+      ...banners(data),
+      ...openLoops(current, sessions, items),
+      section('Answered, waiting for Claude', groups.answered, undoButton),
+      section('Delivered, Claude is working on it', groups.delivered),
+      historySection(groups.history)),
   ];
 }
 
@@ -373,5 +471,7 @@ window.addEventListener('pagehide', () => {
   }).catch(() => {});
 });
 
+darkQuery.addEventListener('change', applyTheme);
+applyTheme();
 refresh(true);
 setInterval(() => refresh(), POLL_MS);
