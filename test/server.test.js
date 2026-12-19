@@ -4,9 +4,9 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { tmpDir, baseItem } from './helpers.js';
-import { createItem, readItem, answerItem, markDelivered, markDone } from '../src/store.js';
-import { snapshotArtifacts } from '../src/artifacts.js';
-import { createServer } from '../src/server.js';
+import { createItem, readItem, answerItem, markDelivered, markDone } from '../skills/open-loops/scripts/src/store.js';
+import { snapshotArtifacts } from '../skills/open-loops/scripts/src/artifacts.js';
+import { createServer } from '../skills/open-loops/scripts/src/server.js';
 
 async function start(t) {
   const root = await tmpDir();

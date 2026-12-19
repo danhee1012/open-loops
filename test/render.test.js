@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   escapeHtml, renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   sessionKey, groupSessions, itemsForSession, resolveTheme,
-} from '../web/render.js';
+} from '../skills/open-loops/scripts/web/render.js';
 
 const item = (overrides) => ({
   id: 'aaaaaa', project: 'demo', status: 'open', answer: null,

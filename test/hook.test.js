@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpDir, baseItem } from './helpers.js';
-import { createItem, answerItem, dismissItem, readItem, markDelivered } from '../src/store.js';
+import { createItem, answerItem, dismissItem, readItem, markDelivered } from '../skills/open-loops/scripts/src/store.js';
 import {
   parseHookInput, formatPrompt, formatSession, runHook, STANDING_INSTRUCTION,
-} from '../src/hook.js';
+} from '../skills/open-loops/scripts/src/hook.js';
 
 const stored = (overrides) => ({
   id: 'k3f9x2', project: 'storefront', title: 'Approve shop tab layout?', status: 'answered',

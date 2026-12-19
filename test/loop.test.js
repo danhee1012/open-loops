@@ -4,8 +4,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { tmpDir } from './helpers.js';
-import { BIN_PATH } from '../src/paths.js';
-import { STANDING_INSTRUCTION } from '../src/hook.js';
+import { BIN_PATH } from '../skills/open-loops/scripts/src/paths.js';
+import { STANDING_INSTRUCTION } from '../skills/open-loops/scripts/src/hook.js';
 
 function tracker(args, { env, cwd, stdin = '' }) {
   return new Promise((resolve) => {

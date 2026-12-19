@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpDir } from './helpers.js';
-import { LIMITS } from '../src/constants.js';
-import { ValidationError } from '../src/store.js';
+import { LIMITS } from '../skills/open-loops/scripts/src/constants.js';
+import { ValidationError } from '../skills/open-loops/scripts/src/store.js';
 import {
   detectType, parseArtifactArg, parseTextArtifactArg,
   snapshotArtifacts, resolveArtifact, removeArtifacts,
-} from '../src/artifacts.js';
+} from '../skills/open-loops/scripts/src/artifacts.js';
 
 const ID = 'abc123';
 

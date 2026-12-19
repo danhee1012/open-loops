@@ -5,9 +5,9 @@ import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpDir, baseItem } from './helpers.js';
-import { BIN_PATH, readVersion } from '../src/paths.js';
-import { createItem, answerItem, listItems, readItem } from '../src/store.js';
-import { parseArgs, resolveProject, main } from '../src/cli.js';
+import { BIN_PATH, readVersion } from '../skills/open-loops/scripts/src/paths.js';
+import { createItem, answerItem, listItems, readItem } from '../skills/open-loops/scripts/src/store.js';
+import { parseArgs, resolveProject, main } from '../skills/open-loops/scripts/src/cli.js';
 
 const run = promisify(execFile);
 
@@ -20,7 +20,7 @@ async function setup({ stdin = '', env = {} } = {}) {
     out: (text) => out.push(text),
     err: (text) => err.push(text),
     readStdin: async () => stdin,
-    env: { OPEN_LOOPS_HOME: root, OPEN_LOOPS_NO_OPEN: '1', OPEN_LOOPS_NO_SERVER: '1', ...env },
+    env: { OPEN_LOOPS_HOME: root, CLAUDE_CONFIG_DIR: root, OPEN_LOOPS_NO_OPEN: '1', OPEN_LOOPS_NO_SERVER: '1', ...env },
     cwd,
   };
   return { root, cwd, io, out, err };
@@ -210,4 +210,62 @@ test('done says so when an answer has not reached Claude yet', async () => {
   assert.equal(await main(['done', item.id], io), 0);
   assert.match(out.join('\n'), /not delivered yet/);
   assert.equal((await readItem(root, item.id)).status, 'answered');
+});
+
+const settingsOf = async (root) => JSON.parse(await fs.readFile(path.join(root, 'settings.json'), 'utf8'));
+const hookCommands = (settings, event) => (settings.hooks?.[event] ?? []).flatMap((group) => group.hooks.map((hook) => hook.command));
+
+test('setup adds both hooks to the settings file, keeps what is there, and is safe to repeat', async () => {
+  const { root, io, out } = await setup();
+  const theirs = { matcher: 'startup', hooks: [{ type: 'command', command: 'echo hi' }] };
+  await fs.writeFile(path.join(root, 'settings.json'), JSON.stringify({ model: 'opus', hooks: { SessionStart: [theirs] } }));
+  assert.equal(await main(['setup'], io), 0);
+  assert.equal(await main(['setup'], io), 0);
+  const settings = await settingsOf(root);
+  assert.equal(settings.model, 'opus');
+  assert.deepEqual(hookCommands(settings, 'UserPromptSubmit'), [`node "${BIN_PATH}" hook prompt`]);
+  assert.deepEqual(hookCommands(settings, 'SessionStart'), ['echo hi', `node "${BIN_PATH}" hook session`]);
+  assert.match(out[0], /new sessions/);
+});
+
+test('setup creates the settings file when there is none', async () => {
+  const { root, io } = await setup();
+  assert.equal(await main(['setup'], io), 0);
+  assert.equal(hookCommands(await settingsOf(root), 'UserPromptSubmit').length, 1);
+});
+
+test('setup --remove takes only its own hooks out', async () => {
+  const { root, io } = await setup();
+  const theirs = { hooks: [{ type: 'command', command: 'echo hi' }] };
+  await fs.writeFile(path.join(root, 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [theirs] } }));
+  await main(['setup'], io);
+  assert.equal(await main(['setup', '--remove'], io), 0);
+  assert.deepEqual(await settingsOf(root), { hooks: { UserPromptSubmit: [theirs] } });
+});
+
+test('setup leaves the settings alone when the plugin is enabled', async () => {
+  const { root, io, out } = await setup();
+  const before = JSON.stringify({ enabledPlugins: { 'open-loops@open-loops': true } });
+  await fs.writeFile(path.join(root, 'settings.json'), before);
+  assert.equal(await main(['setup'], io), 0);
+  assert.equal(await fs.readFile(path.join(root, 'settings.json'), 'utf8'), before);
+  assert.match(out[0], /plugin/);
+});
+
+test('setup refuses a settings file it cannot read as JSON and does not change it', async () => {
+  const { root, io, err } = await setup();
+  await fs.writeFile(path.join(root, 'settings.json'), '{ broken');
+  assert.equal(await main(['setup'], io), 1);
+  assert.equal(await fs.readFile(path.join(root, 'settings.json'), 'utf8'), '{ broken');
+  assert.match(err[0], /settings\.json/);
+});
+
+test('add says how answers come back only when delivery is not set up', async () => {
+  const { io, out } = await setup();
+  await main(['add', '--kind', 'confirm', '--title', 'One?'], io);
+  assert.match(out.at(-1), /^Answers: .*tracker pending.*tracker setup/);
+  await main(['setup'], io);
+  out.length = 0;
+  await main(['add', '--kind', 'confirm', '--title', 'Two?'], io);
+  assert.ok(!out.some((line) => line.startsWith('Answers:')));
 });

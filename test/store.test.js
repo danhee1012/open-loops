@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpDir, baseItem } from './helpers.js';
-import { storeRoot, STATUS } from '../src/constants.js';
+import { storeRoot, STATUS } from '../skills/open-loops/scripts/src/constants.js';
 import {
   ValidationError, ConflictError, NotFoundError,
   createItem, readItem, listItems, answerItem, dismissItem, reopenItem,
   markDelivered, markDone, clearHistory, newId,
-} from '../src/store.js';
+} from '../skills/open-loops/scripts/src/store.js';
 
 test('creates an open item and reads it back', async () => {
   const root = await tmpDir();

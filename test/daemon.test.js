@@ -5,15 +5,15 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { tmpDir } from './helpers.js';
-import { PLUGIN_ROOT, readVersion } from '../src/paths.js';
+import { APP_ROOT, readVersion } from '../skills/open-loops/scripts/src/paths.js';
 import {
   readServerInfo, fetchStatus, isHealthy, ensureServer, stopServer, runServer, openBrowser,
-} from '../src/daemon.js';
+} from '../skills/open-loops/scripts/src/daemon.js';
 
 async function setup(t) {
   const root = await tmpDir();
   t.after(() => stopServer(root));
-  return { root, options: { version: await readVersion(), pluginRoot: PLUGIN_ROOT, port: 0 } };
+  return { root, options: { version: await readVersion(), pluginRoot: APP_ROOT, port: 0 } };
 }
 
 function listenOn(server) {
@@ -41,7 +41,7 @@ test('a server record pointing at a dead process is replaced', async (t) => {
   const closed = net.createServer();
   const deadPort = await listenOn(closed);
   await new Promise((resolve) => closed.close(resolve));
-  await fs.writeFile(serverFile(root), JSON.stringify({ pid: 999999, port: deadPort, version: options.version, pluginRoot: PLUGIN_ROOT }));
+  await fs.writeFile(serverFile(root), JSON.stringify({ pid: 999999, port: deadPort, version: options.version, pluginRoot: APP_ROOT }));
   const result = await ensureServer(root, options);
   assert.equal(result.started, true);
   assert.equal((await fetchStatus(result.port)).app, 'open-loops');
@@ -52,7 +52,7 @@ test('a record whose port is held by another program is replaced', async (t) => 
   const other = http.createServer((req, res) => { res.writeHead(404); res.end('nope'); });
   const port = await listenOn(other);
   t.after(() => other.close());
-  await fs.writeFile(serverFile(root), JSON.stringify({ pid: process.pid, port, version: options.version, pluginRoot: PLUGIN_ROOT }));
+  await fs.writeFile(serverFile(root), JSON.stringify({ pid: process.pid, port, version: options.version, pluginRoot: APP_ROOT }));
   assert.equal(await isHealthy({ pid: process.pid, port }), false);
   const result = await ensureServer(root, options);
   assert.equal(result.started, true);
@@ -96,7 +96,7 @@ test('stopServer stops it and removes server.json', async (t) => {
 
 test('runServer listens on localhost and records itself', async (t) => {
   const root = await tmpDir();
-  const { server, info } = await runServer(root, { port: 0, version: '1.2.3', pluginRoot: PLUGIN_ROOT });
+  const { server, info } = await runServer(root, { port: 0, version: '1.2.3', pluginRoot: APP_ROOT });
   t.after(() => { server.close(); server.closeAllConnections?.(); });
   assert.equal(server.address().address, '127.0.0.1');
   assert.equal(info.pid, process.pid);

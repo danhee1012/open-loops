@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpDir } from './helpers.js';
-import { canonical, isInside, matchesSession } from '../src/match.js';
+import { canonical, isInside, matchesSession } from '../skills/open-loops/scripts/src/match.js';
 
 const item = (cwd, sessionId = 'item-session') => ({ cwd, sessionId });
 
