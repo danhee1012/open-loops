@@ -9,6 +9,13 @@ Long replies bury the things the user still has to answer. Put each one on the
 tracker page instead. The user answers there; their answers come back to you at
 the start of your next turn. Items live on disk, so `/clear` does not lose them.
 
+## The `tracker` command
+
+`tracker` is the program in this skill's folder:
+`node "${CLAUDE_SKILL_DIR}/scripts/bin/tracker"` (that is, `scripts/bin/tracker`
+next to this file; needs Node.js 18+). When the plugin is installed, plain
+`tracker` is already on the path. Every example below uses the short form.
+
 ## Rules
 
 1. **One item per decision.** Three questions are three `tracker add` calls.
@@ -26,7 +33,7 @@ the start of your next turn. Items live on disk, so `/clear` does not lose them.
 ```bash
 # Yes or no. The page shows Approve / Reject and an optional note.
 tracker add --kind confirm --title "Approve the shop tab layout?" \
-  --detail "Three tabs, Heroes first." \
+  --detail "Three tabs, Featured first." \
   --artifact mockups/shop.html --artifact src/shop.js
 
 # A choice. Options become radio buttons (up to 6); a free reply is also allowed.
@@ -61,6 +68,11 @@ Your next turn may start with a block like this:
 Act on these, then run: tracker done k3f9x2 p8w1aa
 ```
 
+If `tracker add` ends with an `Answers:` line, nothing delivers answers for
+you: run `tracker pending` at the start of each turn while items are open.
+Offer the user `tracker setup` once; it adds two hooks to their Claude Code
+settings so answers arrive like the block above. Run it only if they agree.
+
 Treat each line as the user's answer to that item. Act on it, then run
 `tracker done <ids>` so the item leaves the page. `DISMISSED` means the user
 chose not to answer: do not ask again unless it blocks the work, and still
@@ -69,5 +81,4 @@ mark it done.
 ## Other commands
 
 - `tracker list` shows this folder's open items; `--all` shows every project.
-- `tracker pending` shows answers that have not reached you yet.
 - `tracker open` reopens the page.

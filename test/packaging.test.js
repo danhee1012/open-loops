@@ -94,7 +94,7 @@ test('no committed file contains an email address or a home-directory path', asy
   const skipped = (file) => file.startsWith('docs/superpowers/') || file === 'test/packaging.test.js';
   const offenders = [];
   for (const file of trackedFiles().filter((name) => !skipped(name))) {
-    const buffer = await fs.readFile(path.join(APP_ROOT, file));
+    const buffer = await fs.readFile(path.join(REPO_ROOT, file));
     if (buffer.includes(0)) continue;
     const text = buffer.toString('utf8');
     if (/[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(text) || /\/Users\/\w|\/home\/\w/.test(text)) offenders.push(file);

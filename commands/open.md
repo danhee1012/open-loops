@@ -1,5 +1,4 @@
 ---
-name: open
 description: Open the tracker page in the browser
 ---
 

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/tracker\" hook prompt",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/open-loops/scripts/bin/tracker\" hook prompt",
             "timeout": 10
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/tracker\" hook session",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/open-loops/scripts/bin/tracker\" hook session",
             "timeout": 10
           }
         ]

@@ -2,7 +2,10 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { KINDS, STATUS, storeRoot } from './constants.js';
-import { PLUGIN_ROOT, readVersion } from './paths.js';
+import { APP_ROOT, BIN_PATH, readVersion } from './paths.js';
+import {
+  SettingsError, settingsFile, readSettings, writeSettings, withHooks, withoutHooks, pluginEnabled, deliveryActive,
+} from './setup.js';
 import {
   ValidationError, validateNewItem, createItem, listItems, markDone, newId,
 } from './store.js';
@@ -19,7 +22,7 @@ const execFileAsync = promisify(execFile);
 const STDIN_TIMEOUT_MS = 2000;
 const HOOK_KINDS = ['prompt', 'session'];
 
-const BOOLEAN_FLAGS = ['all', 'json', 'help', 'version'];
+const BOOLEAN_FLAGS = ['all', 'json', 'help', 'version', 'remove'];
 const REPEATED_FLAGS = ['option', 'artifact', 'text-artifact'];
 const VALUE_FLAGS = ['kind', 'title', 'detail', 'project', 'port'];
 
@@ -32,6 +35,7 @@ const HELP = `Usage:
   tracker open                      start the page if needed and open it
   tracker serve [--port N]          run the page server in the foreground
   tracker stop                      stop the background page server
+  tracker setup [--remove]          skill install only: have answers delivered by themselves
   tracker hook prompt|session       hook entry points (read JSON on stdin)
   tracker --version | --help`;
 
@@ -92,7 +96,7 @@ async function startPage(context) {
   const { root, flags, io } = context;
   return ensureServer(root, {
     version: await readVersion(),
-    pluginRoot: PLUGIN_ROOT,
+    pluginRoot: APP_ROOT,
     port: portFrom(flags, io.env),
   });
 }
@@ -133,6 +137,35 @@ async function cmdAdd(context) {
     throw error;
   }
   io.out(`Page: ${await pageLine(context)}`);
+  if (!(await answersArrive(io.env))) io.out(PENDING_HINT);
+  return 0;
+}
+
+const PENDING_HINT = 'Answers: run `tracker pending` to collect them, or `tracker setup` once to have them delivered by themselves.';
+
+async function answersArrive(env) {
+  try {
+    return deliveryActive(await readSettings(settingsFile(env)));
+  } catch {
+    return false;
+  }
+}
+
+/** For a plain skill install: adds (or removes) the two hooks the plugin would otherwise provide. */
+async function cmdSetup({ flags, io }) {
+  const file = settingsFile(io.env);
+  const settings = await readSettings(file);
+  if (flags.remove) {
+    await writeSettings(file, withoutHooks(settings));
+    io.out(`Removed the hooks from ${file}.`);
+    return 0;
+  }
+  if (pluginEnabled(settings)) {
+    io.out('The plugin is enabled and already delivers answers. Nothing to set up.');
+    return 0;
+  }
+  await writeSettings(file, withHooks(settings, BIN_PATH));
+  io.out(`Added two hooks to ${file}. They take effect in new sessions; undo with: tracker setup --remove`);
   return 0;
 }
 
@@ -189,7 +222,7 @@ async function cmdOpen(context) {
 }
 
 async function cmdServe({ root, flags, io }) {
-  const options = { version: await readVersion(), pluginRoot: PLUGIN_ROOT };
+  const options = { version: await readVersion(), pluginRoot: APP_ROOT };
   const port = portFrom(flags, io.env);
   const { info } = await runServer(root, port === undefined ? options : { ...options, port });
   removeRecordOnExit(root);
@@ -219,6 +252,7 @@ const COMMANDS = Object.freeze({
   serve: cmdServe,
   stop: cmdStop,
   hook: cmdHook,
+  setup: cmdSetup,
 });
 
 function readProcessStdin() {
@@ -272,7 +306,7 @@ export async function main(argv, io = defaultIo()) {
     return await dispatch(argv, io);
   } catch (error) {
     if (isHook) return 0;
-    const expected = error instanceof UsageError || error instanceof ValidationError;
+    const expected = error instanceof UsageError || error instanceof ValidationError || error instanceof SettingsError;
     io.err(expected ? error.message : `Unexpected error: ${error.message}`);
     return 1;
   }

@@ -245,7 +245,7 @@ test('setup --remove takes only its own hooks out', async () => {
 
 test('setup leaves the settings alone when the plugin is enabled', async () => {
   const { root, io, out } = await setup();
-  const before = JSON.stringify({ enabledPlugins: { 'open-loops@open-loops': true } });
+  const before = JSON.stringify({ enabledPlugins: { [['open-loops', 'open-loops'].join('@')]: true } });
   await fs.writeFile(path.join(root, 'settings.json'), before);
   assert.equal(await main(['setup'], io), 0);
   assert.equal(await fs.readFile(path.join(root, 'settings.json'), 'utf8'), before);

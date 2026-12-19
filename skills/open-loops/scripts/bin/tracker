@@ -1,0 +1,11 @@
+#!/usr/bin/env node
+// CommonJS on purpose: an extensionless file cannot be loaded as an ES module on Node 18.
+import('../src/cli.js')
+  .then(({ main }) => main(process.argv.slice(2)))
+  .then(
+    (code) => { process.exitCode = code; },
+    (error) => {
+      process.stderr.write(`${error.message}\n`);
+      process.exitCode = process.argv[2] === 'hook' ? 0 : 1;
+    },
+  );

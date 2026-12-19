@@ -1,6 +1,7 @@
 # Open Loops
 
-A Claude Code plugin that keeps track of what Claude is waiting on you for.
+A skill for Claude Code that keeps track of what Claude is waiting on you
+for. Install it as a plain skill or as a plugin.
 
 Long sessions bury the important part: the confirmations, questions, and
 requests for feedback you still owe an answer on. Open Loops moves each of
@@ -24,25 +25,45 @@ answers go back to Claude.
 
 Needs Node.js 18 or newer. Works on macOS and Linux.
 
+### As a skill
+
 ```
-/plugin install danhee1012/open-loops
+npx skills add danhee1012/open-loops
 ```
 
-On older versions of Claude Code:
+Or copy the `skills/open-loops` folder into `~/.claude/skills/`. The folder is
+complete on its own: the instructions, the program, and the page.
+
+A skill cannot run anything by itself, so Claude collects your answers when it
+next checks. To have them delivered at the start of every turn, and to have
+Claude use the tracker in every session without being asked, run this once:
+
+```
+node ~/.claude/skills/open-loops/scripts/bin/tracker setup
+```
+
+It adds two hooks to your Claude Code settings file and nothing else.
+`tracker setup --remove` takes them out again.
+
+### As a plugin
 
 ```
 /plugin marketplace add danhee1012/open-loops
 /plugin install open-loops@open-loops
 ```
 
-Once installed it is on in every session. There is nothing to start. To turn
-it off for one session, tell Claude; to turn it off for good, disable the
-plugin.
+The plugin brings the same skill plus the hooks, so there is no setup step,
+and adds `/open-loops:open` to reopen the page. Use one or the other, not
+both.
+
+Either way, once the hooks are in place it is on in every session. To turn it
+off for one session, tell Claude; to turn it off for good, remove the skill
+(after `tracker setup --remove`) or disable the plugin.
 
 ## Using it
 
 Claude drives it. You only need the page, which opens by itself when the first
-item is added. To reopen it, run `/open-loops:open`.
+item is added. To reopen it, ask Claude or run `tracker open`.
 
 The `tracker` command is what Claude runs, and you can run it too:
 
@@ -56,7 +77,10 @@ tracker done <id>...              mark items as handled
 tracker open                      start the page if needed and open it
 tracker serve [--port N]          run the page server in the foreground
 tracker stop                      stop the background page server
+tracker setup [--remove]          skill install: add or remove the hooks
 ```
+
+With the skill install, `tracker` is `scripts/bin/tracker` in the skill folder.
 
 Limits that keep items short: titles up to 120 characters, detail up to 600,
 6 options, 8 artifacts of up to 10 MB each, replies up to 2,000 characters.
