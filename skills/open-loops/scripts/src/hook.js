@@ -10,7 +10,7 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 
 export const STANDING_INSTRUCTION = [
   `${TAG} Active. When you need a confirmation, a decision, or`,
-  'feedback from the user, add each one with `tracker add` (see the',
+  `feedback from the user, add each one with \`${APP_NAME} add\` (see the`,
   `${APP_NAME} skill) instead of asking in chat, and keep the reply short.`,
   'A single trivial question may stay in chat. The user can turn this off for',
   'the session by saying so.',
@@ -64,7 +64,7 @@ function promptBlock(included, remaining) {
   const noun = included.length === 1 ? 'response' : 'responses';
   const lines = [`${TAG} ${included.length} ${noun} from the user:`, ...included.map(responseLine)];
   if (remaining > 0) lines.push(`(${remaining} more will arrive on your next turn)`);
-  lines.push(`Act on these, then run: tracker done ${included.map((item) => item.id).join(' ')}`);
+  lines.push(`Act on these, then run: ${APP_NAME} done ${included.map((item) => item.id).join(' ')}`);
   return lines.join('\n');
 }
 
@@ -90,7 +90,7 @@ export function formatSession(items) {
   const total = open.length + delivered.length;
   if (total === 0) return STANDING_INSTRUCTION;
   const lines = [`${TAG} ${total} ${total === 1 ? 'item' : 'items'} outstanding for this folder:`];
-  if (open.length > 0) lines.push(`- ${open.length} waiting on the user (run: tracker open)`);
+  if (open.length > 0) lines.push(`- ${open.length} waiting on the user (run: ${APP_NAME} open)`);
   lines.push(...delivered.map((item) => `- delivered, not yet marked done: ${summaryLine(item)}`));
   return `${STANDING_INSTRUCTION}\n\n${lines.join('\n')}`;
 }

@@ -485,10 +485,12 @@ Run `claude --plugin-dir <repo>` in a scratch folder. Confirm: `/open-loops:open
 
 This task changes things outside the machine. Do not start it without the person's go-ahead in the conversation, and settle the name first.
 
-- [ ] **Step 1: Ask the person for the final name.** If it changes: update `APP_NAME`, `package.json`, both manifests, the skill folder and its frontmatter, README, and the local folder name; run `npm test` (the packaging test catches leftovers). Data under the old store folder is test data and can be left.
+- [x] **Step 1: Ask the person for the final name.** If it changes: update `APP_NAME`, `package.json`, both manifests, the skill folder and its frontmatter, README, and the local folder name; run `npm test` (the packaging test catches leftovers). Data under the old store folder is test data and can be left.
 
-- [ ] **Step 2: Final checks** — `npm test` passes; `git status` is clean; `git log --format='%an <%ae>' | sort -u` shows only the noreply identity.
+- [x] **Step 2: Final checks** — `npm test` passes; `git status` is clean; `git log --format='%an <%ae>' | sort -u` shows only the noreply identity.
 
-- [ ] **Step 3: With the person's confirmation, create and push** — `gh repo create danhee1012/<name> --public --source . --push --description "<one sentence>"`.
+- [x] **Step 3: With the person's confirmation, create and push** — `gh repo create danhee1012/<name> --public --source . --push --description "<one sentence>"`.
 
-- [ ] **Step 4: Install from GitHub** — in Claude Code: `/plugin install danhee1012/<name>`; repeat the Task 7 Step 5 check against the installed copy, then report the repo URL.
+- [x] **Step 4: Install from GitHub** — in Claude Code: `/plugin install danhee1012/<name>`; repeat the Task 7 Step 5 check against the installed copy, then report the repo URL.
+
+**Done.** The final name is `open-loops`; the repo is public at `danhee1012/open-loops` and the install was checked against the published copy.

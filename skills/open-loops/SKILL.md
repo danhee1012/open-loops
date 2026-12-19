@@ -9,16 +9,16 @@ Long replies bury the things the user still has to answer. Put each one on the
 tracker page instead. The user answers there; their answers come back to you at
 the start of your next turn. Items live on disk, so `/clear` does not lose them.
 
-## The `tracker` command
+## The `open-loops` command
 
-`tracker` is the program in this skill's folder:
-`node "${CLAUDE_SKILL_DIR}/scripts/bin/tracker"` (that is, `scripts/bin/tracker`
+`open-loops` is the program in this skill's folder:
+`node "${CLAUDE_SKILL_DIR}/scripts/bin/open-loops"` (that is, `scripts/bin/open-loops`
 next to this file; needs Node.js 18+). When the plugin is installed, plain
-`tracker` is already on the path. Every example below uses the short form.
+`open-loops` is already on the path. Every example below uses the short form.
 
 ## Rules
 
-1. **One item per decision.** Three questions are three `tracker add` calls.
+1. **One item per decision.** Three questions are three `open-loops add` calls.
 2. **The title is one question the user can answer without reading the chat.**
    At most 120 characters. Put extra context in `--detail` (at most 600).
 3. **Attach what they need to judge it**: the file, mockup, screenshot, or diff
@@ -32,20 +32,20 @@ next to this file; needs Node.js 18+). When the plugin is installed, plain
 
 ```bash
 # Yes or no. The page shows Approve / Reject and an optional note.
-tracker add --kind confirm --title "Approve the shop tab layout?" \
+open-loops add --kind confirm --title "Approve the shop tab layout?" \
   --detail "Three tabs, Featured first." \
   --artifact mockups/shop.html --artifact src/shop.js
 
 # A choice. Options become radio buttons (up to 6); a free reply is also allowed.
-tracker add --kind question --title "Which auth provider?" \
+open-loops add --kind question --title "Which auth provider?" \
   --option "Supabase" --option "Clerk"
 
 # Open feedback. The page shows a reply box.
-tracker add --kind feedback --title "Anything to change in the intro copy?" \
+open-loops add --kind feedback --title "Anything to change in the intro copy?" \
   --artifact docs/intro.md
 
 # A diff or snippet that is not a file on disk.
-tracker add --kind confirm --title "Apply this rename?" \
+open-loops add --kind confirm --title "Apply this rename?" \
   --text-artifact "rename.diff=$(git diff -- src/config.js)"
 ```
 
@@ -65,20 +65,20 @@ Your next turn may start with a block like this:
 [open-loops] 2 responses from the user:
 - k3f9x2 [storefront] "Approve the shop tab layout?" → APPROVE — note: "make tabs wider"
 - p8w1aa [docs-site] "Which auth provider?" → Supabase
-Act on these, then run: tracker done k3f9x2 p8w1aa
+Act on these, then run: open-loops done k3f9x2 p8w1aa
 ```
 
-If `tracker add` ends with an `Answers:` line, nothing delivers answers for
-you: run `tracker pending` at the start of each turn while items are open.
-Offer the user `tracker setup` once; it adds two hooks to their Claude Code
+If `open-loops add` ends with an `Answers:` line, nothing delivers answers for
+you: run `open-loops pending` at the start of each turn while items are open.
+Offer the user `open-loops setup` once; it adds two hooks to their Claude Code
 settings so answers arrive like the block above. Run it only if they agree.
 
 Treat each line as the user's answer to that item. Act on it, then run
-`tracker done <ids>` so the item leaves the page. `DISMISSED` means the user
+`open-loops done <ids>` so the item leaves the page. `DISMISSED` means the user
 chose not to answer: do not ask again unless it blocks the work, and still
 mark it done.
 
 ## Other commands
 
-- `tracker list` shows this folder's open items; `--all` shows every project.
-- `tracker open` reopens the page.
+- `open-loops list` shows this folder's open items; `--all` shows every project.
+- `open-loops open` reopens the page.

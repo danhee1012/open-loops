@@ -130,7 +130,7 @@ export function removeRecordOnExit(root) {
 }
 
 function spawnServer(root, pluginRoot, port) {
-  const args = [path.join(pluginRoot, 'bin', 'tracker'), 'serve'];
+  const args = [path.join(pluginRoot, 'bin', APP_NAME), 'serve'];
   if (port !== undefined) args.push('--port', String(port));
   const child = spawn(process.execPath, args, {
     detached: true,
@@ -148,7 +148,7 @@ async function healthyInfo(root) {
 
 const describe = (info, started) => ({ pid: info.pid, port: info.port, url: pageUrl(info.port), started });
 
-/** One command at a time may start the server, so parallel `tracker add` calls share one. */
+/** One command at a time may start the server, so parallel `add` calls share one. */
 async function acquireLock(root) {
   const file = path.join(root, 'server.lock');
   const deadline = Date.now() + LOCK_WAIT_MS;
@@ -185,7 +185,7 @@ export async function ensureServer(root, { version, pluginRoot, port }) {
     await stopServer(root);
     spawnServer(root, pluginRoot, port);
     const fresh = await waitFor(() => healthyInfo(root), START_TIMEOUT_MS);
-    if (!fresh) throw new Error('The tracker page did not start. Try: tracker serve');
+    if (!fresh) throw new Error(`The tracker page did not start. Try: ${APP_NAME} serve`);
     return describe(fresh, true);
   } finally {
     await fs.rm(lock, { force: true });

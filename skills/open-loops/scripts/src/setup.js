@@ -6,7 +6,7 @@ import { APP_NAME } from './constants.js';
 /** The same session kinds the plugin's hooks.json listens for. */
 export const SESSION_MATCHER = 'startup|resume|clear|compact|fork';
 
-const OWN_COMMAND = /[\\/]scripts[\\/]bin[\\/]tracker" hook (prompt|session)$/;
+const OWN_COMMAND = new RegExp(`[\\\\/]scripts[\\\\/]bin[\\\\/]${APP_NAME}" hook (prompt|session)$`);
 const HOOK_TIMEOUT_SECONDS = 10;
 const EVENTS = Object.freeze([
   { event: 'UserPromptSubmit', kind: 'prompt' },

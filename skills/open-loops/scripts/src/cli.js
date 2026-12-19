@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { KINDS, STATUS, storeRoot } from './constants.js';
+import { APP_NAME, KINDS, STATUS, storeRoot } from './constants.js';
 import { APP_ROOT, BIN_PATH, readVersion } from './paths.js';
 import {
   SettingsError, settingsFile, readSettings, writeSettings, withHooks, withoutHooks, pluginEnabled, deliveryActive,
@@ -27,17 +27,17 @@ const REPEATED_FLAGS = ['option', 'artifact', 'text-artifact'];
 const VALUE_FLAGS = ['kind', 'title', 'detail', 'project', 'port'];
 
 const HELP = `Usage:
-  tracker add --kind ${KINDS.join('|')} --title "..." [--detail "..."] [--project name]
+  ${APP_NAME} add --kind ${KINDS.join('|')} --title "..." [--detail "..."] [--project name]
               [--option "..."]... [--artifact <path|url>]... [--text-artifact name=text]...
-  tracker list [--all] [--json]     open items for this folder (or every project)
-  tracker pending [--json]          answered items not yet delivered
-  tracker done <id>...              mark items as handled
-  tracker open                      start the page if needed and open it
-  tracker serve [--port N]          run the page server in the foreground
-  tracker stop                      stop the background page server
-  tracker setup [--remove]          skill install only: have answers delivered by themselves
-  tracker hook prompt|session       hook entry points (read JSON on stdin)
-  tracker --version | --help`;
+  ${APP_NAME} list [--all] [--json]     open items for this folder (or every project)
+  ${APP_NAME} pending [--json]          answered items not yet delivered
+  ${APP_NAME} done <id>...              mark items as handled
+  ${APP_NAME} open                      start the page if needed and open it
+  ${APP_NAME} serve [--port N]          run the page server in the foreground
+  ${APP_NAME} stop                      stop the background page server
+  ${APP_NAME} setup [--remove]          skill install only: have answers delivered by themselves
+  ${APP_NAME} hook prompt|session       hook entry points (read JSON on stdin)
+  ${APP_NAME} --version | --help`;
 
 class UsageError extends Error {}
 
@@ -103,7 +103,7 @@ async function startPage(context) {
 
 /** Starts the page if needed and opens a tab only when none is already showing it. */
 async function pageLine(context) {
-  if (context.io.env.OPEN_LOOPS_NO_SERVER) return 'not started (run: tracker open)';
+  if (context.io.env.OPEN_LOOPS_NO_SERVER) return `not started (run: ${APP_NAME} open)`;
   try {
     const { url, port } = await startPage(context);
     const status = await fetchStatus(port);
@@ -117,7 +117,7 @@ async function pageLine(context) {
 async function cmdAdd(context) {
   const { root, flags, io } = context;
   if (!flags.kind || !flags.title) {
-    throw new UsageError(`tracker add --kind ${KINDS.join('|')} --title "..." are both required.`);
+    throw new UsageError(`${APP_NAME} add --kind ${KINDS.join('|')} --title "..." are both required.`);
   }
   const specs = [
     ...flags.artifact.map(parseArtifactArg),
@@ -141,7 +141,7 @@ async function cmdAdd(context) {
   return 0;
 }
 
-const PENDING_HINT = 'Answers: run `tracker pending` to collect them, or `tracker setup` once to have them delivered by themselves.';
+const PENDING_HINT = `Answers: run \`${APP_NAME} pending\` to collect them, or \`${APP_NAME} setup\` once to have them delivered by themselves.`;
 
 async function answersArrive(env) {
   try {
@@ -165,7 +165,7 @@ async function cmdSetup({ flags, io }) {
     return 0;
   }
   await writeSettings(file, withHooks(settings, BIN_PATH));
-  io.out(`Added two hooks to ${file}. They take effect in new sessions; undo with: tracker setup --remove`);
+  io.out(`Added two hooks to ${file}. They take effect in new sessions; undo with: ${APP_NAME} setup --remove`);
   return 0;
 }
 
@@ -206,7 +206,7 @@ async function cmdPending(context) {
 }
 
 async function cmdDone({ root, positionals, io }) {
-  if (positionals.length === 0) throw new UsageError('tracker done needs at least one item id.');
+  if (positionals.length === 0) throw new UsageError(`${APP_NAME} done needs at least one item id.`);
   const { done, missing, pending } = await markDone(root, positionals);
   if (done.length > 0) io.out(`Done: ${done.join(' ')}`);
   if (pending.length > 0) io.out(`Left as is, the answer is not delivered yet: ${pending.join(' ')}`);

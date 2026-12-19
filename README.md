@@ -39,11 +39,11 @@ next checks. To have them delivered at the start of every turn, and to have
 Claude use the tracker in every session without being asked, run this once:
 
 ```
-node ~/.claude/skills/open-loops/scripts/bin/tracker setup
+node ~/.claude/skills/open-loops/scripts/bin/open-loops setup
 ```
 
 It adds two hooks to your Claude Code settings file and nothing else.
-`tracker setup --remove` takes them out again.
+`open-loops setup --remove` takes them out again.
 
 ### As a plugin
 
@@ -58,29 +58,29 @@ both.
 
 Either way, once the hooks are in place it is on in every session. To turn it
 off for one session, tell Claude; to turn it off for good, remove the skill
-(after `tracker setup --remove`) or disable the plugin.
+(after `open-loops setup --remove`) or disable the plugin.
 
 ## Using it
 
 Claude drives it. You only need the page, which opens by itself when the first
-item is added. To reopen it, ask Claude or run `tracker open`.
+item is added. To reopen it, ask Claude or run `open-loops open`.
 
-The `tracker` command is what Claude runs, and you can run it too:
+The `open-loops` command is what Claude runs, and you can run it too:
 
 ```
-tracker add --kind confirm|question|feedback --title "..." [--detail "..."]
+open-loops add --kind confirm|question|feedback --title "..." [--detail "..."]
             [--project name] [--option "..."]...
             [--artifact <path|url>]... [--text-artifact name=text]...
-tracker list [--all] [--json]     open items for this folder (or every project)
-tracker pending [--json]          answered items not yet delivered
-tracker done <id>...              mark items as handled
-tracker open                      start the page if needed and open it
-tracker serve [--port N]          run the page server in the foreground
-tracker stop                      stop the background page server
-tracker setup [--remove]          skill install: add or remove the hooks
+open-loops list [--all] [--json]     open items for this folder (or every project)
+open-loops pending [--json]          answered items not yet delivered
+open-loops done <id>...              mark items as handled
+open-loops open                      start the page if needed and open it
+open-loops serve [--port N]          run the page server in the foreground
+open-loops stop                      stop the background page server
+open-loops setup [--remove]          skill install: add or remove the hooks
 ```
 
-With the skill install, `tracker` is `scripts/bin/tracker` in the skill folder.
+With the skill install, `open-loops` is `scripts/bin/open-loops` in the skill folder.
 
 Limits that keep items short: titles up to 120 characters, detail up to 600,
 6 options, 8 artifacts of up to 10 MB each, replies up to 2,000 characters.
@@ -99,7 +99,7 @@ Everything is stored in `~/.claude/open-loops/` (change it with the
 of attached artifacts, and a record of the running page server. Finished items
 stay in History until you press "Clear history" on the page. An item you
 dismissed stays until Claude has been told about it. To remove
-everything, run `tracker stop` and delete that folder.
+everything, run `open-loops stop` and delete that folder.
 
 ## Privacy and safety
 

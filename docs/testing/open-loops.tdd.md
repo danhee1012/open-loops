@@ -80,7 +80,7 @@ reload when the item list changes.
 
 ## Coverage
 
-`npm run coverage`: 148 tests pass; all files 98.86% lines, 93.77% branches,
+`npm run coverage` at 0.1.0: 148 tests pass; all files 98.86% lines, 93.77% branches,
 97.31% functions.
 
 ## Checked by hand, not by automated tests
@@ -100,3 +100,12 @@ reload when the item list changes.
 - `web/app.js` has no automated tests; it is covered only by the manual check.
 - Only Node 25 on macOS was available. Node 18 and Linux are untested.
 - No test runs two sessions against one item at the same moment.
+
+## Changes after the first release
+
+| Version | What changed | Evidence |
+|---------|--------------|----------|
+| 0.1.0 | Project renamed from its working name to `open-loops` | RED: packaging and CLI tests failed on the old name. GREEN: 148 pass. |
+| 0.2.0 | Sessions sidebar, per-session view, light/dark/auto theme, new visual design | RED: `render.test.js` failed on the missing `groupSessions` export. GREEN: 154 pass. Layout checked by screenshot in dark, light, and a narrow window; clicking the sidebar and theme switch in a real browser was not checked. |
+| 0.3.0 | The skill folder is complete on its own (`skills/open-loops/scripts`); `setup` adds the hooks for a plain skill install | RED: every suite failed with module-not-found. GREEN: 162 pass; `setup.js` 100% lines. A headless Claude Code session used a copy of the folder as a project skill and added an item with it. `npx skills add` was not run. |
+| 0.4.0 | The command is `open-loops` instead of `tracker`; questions on the page use the sans face | RED: 11 tests failed on the old command name. GREEN: 162 pass. Font checked by screenshot. |
