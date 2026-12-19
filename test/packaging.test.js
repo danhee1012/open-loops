@@ -45,10 +45,10 @@ test('hook commands point at a file that exists and is executable', async () => 
   const { hooks } = await readJson('hooks/hooks.json');
   const commands = [...hooks.UserPromptSubmit, ...hooks.SessionStart].flatMap((group) => group.hooks.map((hook) => hook.command));
   assert.deepEqual(commands, [
-    `node "\${CLAUDE_PLUGIN_ROOT}/${SCRIPTS}/bin/tracker" hook prompt`,
-    `node "\${CLAUDE_PLUGIN_ROOT}/${SCRIPTS}/bin/tracker" hook session`,
+    `node "\${CLAUDE_PLUGIN_ROOT}/${SCRIPTS}/bin/open-loops" hook prompt`,
+    `node "\${CLAUDE_PLUGIN_ROOT}/${SCRIPTS}/bin/open-loops" hook session`,
   ]);
-  for (const file of [`${SCRIPTS}/bin/tracker`, 'bin/tracker']) {
+  for (const file of [`${SCRIPTS}/bin/open-loops`, 'bin/open-loops']) {
     const stats = await fs.stat(path.join(REPO_ROOT, file));
     assert.ok(stats.mode & 0o111, `${file} must be executable`);
   }
@@ -72,20 +72,20 @@ test('the skill folder works on its own, copied anywhere', async () => {
   const target = path.join(await tmpDir('ct-skill-'), APP_NAME);
   await fs.cp(SKILL_DIR, target, { recursive: true });
   const env = { ...process.env, OPEN_LOOPS_HOME: await tmpDir(), CLAUDE_CONFIG_DIR: await tmpDir(), OPEN_LOOPS_NO_SERVER: '1' };
-  const run = (...args) => execFileSync('node', [path.join(target, 'scripts', 'bin', 'tracker'), ...args], { env, encoding: 'utf8' });
+  const run = (...args) => execFileSync('node', [path.join(target, 'scripts', 'bin', APP_NAME), ...args], { env, encoding: 'utf8' });
   assert.equal(run('--version').trim(), (await readJson('package.json')).version);
   assert.match(run('add', '--kind', 'confirm', '--title', 'Ship it?'), /^Added [a-z0-9]{6}: Ship it\?/);
 });
 
 test('the plugin command on the path runs the same program', async () => {
-  const out = execFileSync(path.join(REPO_ROOT, 'bin', 'tracker'), ['--version'], { encoding: 'utf8' });
+  const out = execFileSync(path.join(REPO_ROOT, 'bin', APP_NAME), ['--version'], { encoding: 'utf8' });
   assert.equal(out.trim(), (await readJson('package.json')).version);
 });
 
 test('the main skill stays short and shows every kind of item', async () => {
   const text = await readText(`skills/${APP_NAME}/SKILL.md`);
   assert.ok(text.split('\n').length <= 90);
-  for (const kind of ['--kind confirm', '--kind question', '--kind feedback', '--project', 'tracker done', 'scripts/bin/tracker', 'tracker setup', 'tracker pending']) {
+  for (const kind of ['--kind confirm', '--kind question', '--kind feedback', '--project', 'open-loops done', 'scripts/bin/open-loops', 'open-loops setup', 'open-loops pending']) {
     assert.ok(text.includes(kind), `skill should mention ${kind}`);
   }
 });
@@ -116,7 +116,7 @@ test('the project name is hard-coded only where allowed', async () => {
 
 test('the readme covers install, the loop, and where data lives', async () => {
   const text = await readText('README.md');
-  for (const needle of ['/plugin install', 'npx skills add', 'tracker setup', 'tracker add', '~/.claude/', 'MIT', 'macOS and Linux']) {
+  for (const needle of ['/plugin install', 'npx skills add', 'open-loops setup', 'open-loops add', '~/.claude/', 'MIT', 'macOS and Linux']) {
     assert.ok(text.includes(needle), `README should mention ${needle}`);
   }
   assert.match(await readText('LICENSE'), /^MIT License/);

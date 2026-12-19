@@ -87,7 +87,7 @@ test('add without --kind or --title exits 1 with usage', async () => {
   const { io, err } = await setup();
   assert.equal(await main(['add', '--title', 'Ok?'], io), 1);
   assert.equal(await main(['add', '--kind', 'confirm'], io), 1);
-  assert.match(err.join('\n'), /tracker add --kind/);
+  assert.match(err.join('\n'), /open-loops add --kind/);
 });
 
 test('add without a running server still records the item', async () => {
@@ -175,7 +175,7 @@ test('an unknown command exits 1; --help and --version exit 0', async () => {
   assert.equal(await main(['frobnicate'], io), 1);
   assert.match(err.join('\n'), /Unknown command/);
   assert.equal(await main(['--help'], io), 0);
-  assert.match(out.join('\n'), /tracker add/);
+  assert.match(out.join('\n'), /open-loops add/);
   out.length = 0;
   assert.equal(await main(['--version'], io), 0);
   assert.equal(out[0], await readVersion());
@@ -263,7 +263,7 @@ test('setup refuses a settings file it cannot read as JSON and does not change i
 test('add says how answers come back only when delivery is not set up', async () => {
   const { io, out } = await setup();
   await main(['add', '--kind', 'confirm', '--title', 'One?'], io);
-  assert.match(out.at(-1), /^Answers: .*tracker pending.*tracker setup/);
+  assert.match(out.at(-1), /^Answers: .*open-loops pending.*open-loops setup/);
   await main(['setup'], io);
   out.length = 0;
   await main(['add', '--kind', 'confirm', '--title', 'Two?'], io);

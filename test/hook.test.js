@@ -52,7 +52,7 @@ test('formatPrompt renders a verdict with a note, a choice, free text, and a dis
     '- p8w1aa [docs-site] "Which auth provider?" → Supabase',
     '- f00001 [docs-site] "Thoughts on the intro?" → "too long"',
     '- q1q1q1 [docs-site] "Rename the config file?" → DISMISSED (the user chose not to answer)',
-    'Act on these, then run: tracker done k3f9x2 p8w1aa f00001 q1q1q1',
+    'Act on these, then run: open-loops done k3f9x2 p8w1aa f00001 q1q1q1',
   ].join('\n'));
   assert.deepEqual(ids, ['k3f9x2', 'p8w1aa', 'f00001', 'q1q1q1']);
 });
@@ -156,7 +156,7 @@ test('session hook summarises open and delivered-not-done items', async () => {
   const text = out.chunks.join('');
   assert.ok(text.startsWith(STANDING_INSTRUCTION));
   assert.match(text, /3 items outstanding for this folder:/);
-  assert.match(text, /- 2 waiting on the user \(run: tracker open\)/);
+  assert.match(text, /- 2 waiting on the user \(run: open-loops open\)/);
   assert.ok(text.includes(`- delivered, not yet marked done: ${delivered.id} "Keep the route?" → REJECT`));
 });
 
@@ -179,7 +179,7 @@ test('session hook still prints the standing instruction when the store cannot b
 
 test('the standing instruction names the tracker command and the app', () => {
   assert.ok(STANDING_INSTRUCTION.startsWith('[open-loops] Active.'));
-  assert.ok(STANDING_INSTRUCTION.includes('tracker add'));
+  assert.ok(STANDING_INSTRUCTION.includes('open-loops add'));
 });
 
 test('control characters in user text are replaced before the AI sees them', () => {
