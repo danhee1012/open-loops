@@ -163,6 +163,16 @@ export function itemsForSession(items, key) {
   return key ? items.filter((item) => sessionKey(item) === key) : items;
 }
 
+const awaitsDelivery = (item) => item.status === 'answered' || (item.status === 'dismissed' && !item.deliveredAt);
+
+/** What the Notify button at the bottom of the page shows. */
+export function notifyState(items) {
+  const ready = items.filter(awaitsDelivery).length;
+  const visible = ready > 0 || items.some((item) => item.status === 'open');
+  const label = ready === 0 ? 'Notify Claude' : `Notify Claude (${ready} ${ready === 1 ? 'answer' : 'answers'})`;
+  return { ready, visible, label };
+}
+
 export function resolveTheme(choice, systemIsDark) {
   if (choice === 'light' || choice === 'dark') return choice;
   return systemIsDark ? 'dark' : 'light';

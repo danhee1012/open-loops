@@ -59,7 +59,11 @@ inside it, pass `--project <name>` so the item is grouped correctly.
 
 ## When answers arrive
 
-Your next turn may start with a block like this:
+After adding items, start `open-loops wait` as a background command (in
+Claude Code: Bash with `run_in_background: true`) and end your turn. The page
+has a **Notify Claude** button; when the user presses it, the command exits
+and prints their answers, which wakes you. Without a wait running, answers
+arrive at the start of your next turn instead. Either way they look like this:
 
 ```
 [open-loops] 2 responses from the user:
@@ -68,10 +72,10 @@ Your next turn may start with a block like this:
 Act on these, then run: open-loops done k3f9x2 p8w1aa
 ```
 
-If `open-loops add` ends with an `Answers:` line, nothing delivers answers for
-you: run `open-loops pending` at the start of each turn while items are open.
+If `open-loops add` ends with an `Answers:` line, nothing delivers answers at
+the start of a turn: rely on `open-loops wait`, or run `open-loops pending`.
 Offer the user `open-loops setup` once; it adds two hooks to their Claude Code
-settings so answers arrive like the block above. Run it only if they agree.
+settings. Run it only if they agree.
 
 Treat each line as the user's answer to that item. Act on it, then run
 `open-loops done <ids>` so the item leaves the page. `DISMISSED` means the user

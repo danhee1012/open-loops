@@ -17,8 +17,10 @@ answers go back to Claude.
    with the reference material attached.
 2. A page on `localhost` lists every open item, grouped by project.
 3. You answer on the page: Approve, Reject, pick an option, or type a reply.
-4. Your answers are handed to Claude at the start of its next turn. Send any
-   message in the terminal to trigger that.
+4. Press **Notify Claude** at the bottom of the page. If Claude is waiting
+   (it runs `open-loops wait` in the background after asking), it wakes up
+   with your answers straight away. Otherwise they are handed over at the
+   start of its next turn, when you send any message in the terminal.
 5. Items live on disk, so `/clear`, compaction, and restarts do not lose them.
 
 ## Install
@@ -74,6 +76,7 @@ open-loops add --kind confirm|question|feedback --title "..." [--detail "..."]
 open-loops list [--all] [--json]     open items for this folder (or every project)
 open-loops pending [--json]          answered items not yet delivered
 open-loops done <id>...              mark items as handled
+open-loops wait [--timeout minutes]  block until Notify Claude is pressed, then print the answers
 open-loops open                      start the page if needed and open it
 open-loops serve [--port N]          run the page server in the foreground
 open-loops stop                      stop the background page server
@@ -112,7 +115,6 @@ everything, run `open-loops stop` and delete that folder.
 
 ## Roadmap
 
-- Wake Claude as soon as you answer, without sending a message.
 - Access from a phone or another computer.
 - A reminder when Claude asks something in chat that it did not add as an item.
 - Desktop notifications for new items.

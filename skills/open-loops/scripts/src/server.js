@@ -13,6 +13,9 @@ const HARD_BODY_BYTES = 1024 * 1024;
 // Browsers slow a hidden tab's timers to about once a minute, so allow for that.
 const PAGE_SEEN_WINDOW_MS = 90 * 1000;
 const REQUEST_TIMEOUT_MS = 15000;
+// A waiting command asks again after each hold, so it counts as listening across the short gap between asks.
+const WAIT_HOLD_MS = 25 * 1000;
+const WAITER_SEEN_WINDOW_MS = 5 * 1000;
 // Artifacts may only be framed by the tracker page; the page itself may not be framed at all,
 // so another website cannot overlay it and trick the user into clicking Approve.
 const SANDBOX_POLICY = "sandbox allow-scripts; frame-ancestors 'self'";
@@ -138,8 +141,47 @@ function decodeSegment(segment) {
   }
 }
 
-function buildRoutes({ root, webDir, version }) {
+/** Tracks commands waiting for the person to press Notify on the page. */
+function createWaitRoom(holdMs) {
+  const room = { seq: 0, held: new Set(), seenAt: new Map() };
+
+  const listening = () => {
+    const now = Date.now();
+    const ids = new Set([...room.held].map((waiter) => waiter.id));
+    for (const [id, at] of room.seenAt) {
+      if (now - at < WAITER_SEEN_WINDOW_MS) ids.add(id);
+      else room.seenAt.delete(id);
+    }
+    return ids.size;
+  };
+
+  /** Resolves true when a notification arrives, false when the hold time passes or the caller leaves. */
+  const hold = (id, res) => new Promise((resolve) => {
+    const waiter = { id };
+    waiter.release = (notified) => {
+      clearTimeout(timer);
+      room.held.delete(waiter);
+      room.seenAt.set(id, Date.now());
+      resolve(notified);
+    };
+    const timer = setTimeout(() => waiter.release(false), holdMs);
+    room.held.add(waiter);
+    res.on('close', () => waiter.release(false));
+  });
+
+  const notify = () => {
+    room.seq += 1;
+    const count = listening();
+    for (const waiter of [...room.held]) waiter.release(true);
+    return { listening: count, seq: room.seq };
+  };
+
+  return { listening, hold, notify, seq: () => room.seq, touch: (id) => room.seenAt.set(id, Date.now()) };
+}
+
+function buildRoutes({ root, webDir, version, waitHoldMs = WAIT_HOLD_MS }) {
   const state = { pageSeenAt: 0 };
+  const waitRoom = createWaitRoom(waitHoldMs);
 
   const staticRoutes = Object.entries(STATIC_FILES).map(([urlPath, [fileName, contentType]]) => ({
     method: 'GET',
@@ -163,7 +205,7 @@ function buildRoutes({ root, webDir, version }) {
       handle: async (req, res) => {
         const { items, unreadable } = await listItems(root);
         state.pageSeenAt = Date.now();
-        sendJson(res, 200, { app: APP_NAME, version, items, unreadable });
+        sendJson(res, 200, { app: APP_NAME, version, items, unreadable, listening: waitRoom.listening() > 0 });
       },
     },
     {
@@ -180,6 +222,26 @@ function buildRoutes({ root, webDir, version }) {
       handle: async (req, res, [id, action]) => {
         const body = await readJsonBody(req);
         sendJson(res, 200, { item: await ITEM_ACTIONS[action](root, id, body) });
+      },
+    },
+    {
+      method: 'GET',
+      matches: pattern(/^\/api\/wait$/),
+      handle: async (req, res) => {
+        const query = new URL(req.url, 'http://localhost').searchParams;
+        const id = query.get('id') || 'unnamed';
+        const since = query.has('since') ? Number(query.get('since')) : waitRoom.seq();
+        waitRoom.touch(id);
+        const notified = since !== waitRoom.seq() || await waitRoom.hold(id, res);
+        if (!res.destroyed) sendJson(res, 200, { seq: waitRoom.seq(), notified });
+      },
+    },
+    {
+      method: 'POST',
+      matches: pattern(/^\/api\/notify$/),
+      handle: async (req, res) => {
+        await readJsonBody(req);
+        sendJson(res, 200, waitRoom.notify());
       },
     },
     {
@@ -239,8 +301,8 @@ async function logError(root, error) {
 }
 
 /** The caller listens on 127.0.0.1 only: createServer(...).listen(port, '127.0.0.1'). */
-export function createServer({ root, webDir, version }) {
-  const routes = buildRoutes({ root, webDir, version });
+export function createServer({ root, webDir, version, waitHoldMs }) {
+  const routes = buildRoutes({ root, webDir, version, waitHoldMs });
 
   const server = http.createServer(async (req, res) => {
     try {

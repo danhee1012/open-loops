@@ -9,6 +9,8 @@ import { createServer } from './server.js';
 const HOST = '127.0.0.1';
 const PORT_ATTEMPTS = 21;
 const STATUS_TIMEOUT_MS = 500;
+// Longer than the server holds a wait, so a quiet hold is not mistaken for a dead server.
+const WAIT_TIMEOUT_MS = 40 * 1000;
 const START_TIMEOUT_MS = 5000;
 const STOP_TIMEOUT_MS = 3000;
 const POLL_INTERVAL_MS = 50;
@@ -33,10 +35,10 @@ export async function readServerInfo(root) {
   }
 }
 
-/** Asks whatever is on the port who it is. Returns null unless it answers like a tracker server. */
-export function fetchStatus(port) {
+/** Fetches JSON from the local server. Resolves null on any failure, including a timeout. */
+function getJson(port, urlPath, timeoutMs) {
   return new Promise((resolve) => {
-    const options = { host: HOST, port, path: '/api/status', agent: false, timeout: STATUS_TIMEOUT_MS };
+    const options = { host: HOST, port, path: urlPath, agent: false, timeout: timeoutMs };
     const req = http.get(options, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
@@ -51,6 +53,14 @@ export function fetchStatus(port) {
     req.on('timeout', () => req.destroy());
     req.on('error', () => resolve(null));
   });
+}
+
+export const fetchStatus = (port) => getJson(port, '/api/status', STATUS_TIMEOUT_MS);
+
+/** Asks to be told when the person presses Notify. Resolves null when the server cannot be reached in time. */
+export function fetchWait(port, id, since, limitMs = WAIT_TIMEOUT_MS) {
+  const query = since === undefined ? `id=${id}` : `id=${id}&since=${since}`;
+  return getJson(port, `/api/wait?${query}`, Math.max(1, Math.min(limitMs, WAIT_TIMEOUT_MS)));
 }
 
 /** True only when the recorded process is really the one answering on the recorded port. */

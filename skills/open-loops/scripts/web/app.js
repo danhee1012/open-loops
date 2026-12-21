@@ -1,6 +1,6 @@
 import {
   renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
-  groupSessions, itemsForSession, resolveTheme,
+  groupSessions, itemsForSession, resolveTheme, notifyState,
 } from './render.js';
 
 const POLL_MS = 2000;
@@ -94,6 +94,7 @@ async function act(item, path, body) {
     if (result.ok) {
       view.drafts.delete(item.id);
       view.notices.delete(item.id);
+      view.notifyNotice = '';
     } else if (result.status === 409) {
       view.notices.set(item.id, 'This item was already answered or has changed.');
     } else {
@@ -324,6 +325,25 @@ function historySection(items) {
     view.historyNotice ? h('p', { class: 'notice', role: 'status', text: view.historyNotice }) : null);
 }
 
+async function notifyClaude() {
+  const result = await post('/api/notify').catch(() => null);
+  if (!result?.ok) view.notifyNotice = 'Could not reach the tracker. Try again.';
+  else if (result.data.listening > 0) view.notifyNotice = 'Claude has been notified and is picking up your answers.';
+  else view.notifyNotice = 'No Claude session is waiting right now. Your answers will go out with your next message to Claude.';
+  await refresh(true);
+}
+
+function notifyBar(data) {
+  const { ready, visible, label } = notifyState(data.items);
+  if (!visible && !view.notifyNotice) return null;
+  const hint = ready === 0 ? 'Answer above first.' : (data.listening ? 'Claude is waiting for these.' : '');
+  return h('footer', { class: 'notify' },
+    h('button', {
+      class: 'approve', type: 'button', 'data-key': 'notify', disabled: ready === 0, onclick: notifyClaude, text: label,
+    }),
+    h('p', { class: 'notify-note', role: 'status', text: view.notifyNotice || hint }));
+}
+
 function banners(data) {
   return [
     view.connected ? null : h('p', { class: 'banner', role: 'status', text: 'Lost the connection. Trying again.' }),
@@ -407,7 +427,8 @@ function build(data) {
       ...openLoops(current, sessions, items),
       section('Answered, waiting for Claude', groups.answered, undoButton),
       section('Delivered, Claude is working on it', groups.delivered),
-      historySection(groups.history)),
+      historySection(groups.history),
+      notifyBar(data)),
   ];
 }
 

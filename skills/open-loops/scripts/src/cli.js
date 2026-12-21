@@ -13,9 +13,9 @@ import {
   parseArtifactArg, parseTextArtifactArg, snapshotArtifacts, removeArtifacts,
 } from './artifacts.js';
 import { matchesSession } from './match.js';
-import { runHook } from './hook.js';
+import { runHook, deliver } from './hook.js';
 import {
-  ensureServer, stopServer, runServer, removeRecordOnExit, fetchStatus, openBrowser,
+  ensureServer, stopServer, runServer, removeRecordOnExit, fetchStatus, fetchWait, openBrowser,
 } from './daemon.js';
 
 const execFileAsync = promisify(execFile);
@@ -24,7 +24,10 @@ const HOOK_KINDS = ['prompt', 'session'];
 
 const BOOLEAN_FLAGS = ['all', 'json', 'help', 'version', 'remove'];
 const REPEATED_FLAGS = ['option', 'artifact', 'text-artifact'];
-const VALUE_FLAGS = ['kind', 'title', 'detail', 'project', 'port'];
+const VALUE_FLAGS = ['kind', 'title', 'detail', 'project', 'port', 'timeout'];
+const DEFAULT_WAIT_MINUTES = 240;
+const RETRY_MS = 1000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const HELP = `Usage:
   ${APP_NAME} add --kind ${KINDS.join('|')} --title "..." [--detail "..."] [--project name]
@@ -32,6 +35,7 @@ const HELP = `Usage:
   ${APP_NAME} list [--all] [--json]     open items for this folder (or every project)
   ${APP_NAME} pending [--json]          answered items not yet delivered
   ${APP_NAME} done <id>...              mark items as handled
+  ${APP_NAME} wait [--timeout minutes]  block until Notify is pressed on the page, then print the answers
   ${APP_NAME} open                      start the page if needed and open it
   ${APP_NAME} serve [--port N]          run the page server in the foreground
   ${APP_NAME} stop                      stop the background page server
@@ -214,6 +218,44 @@ async function cmdDone({ root, positionals, io }) {
   return missing.length > 0 ? 1 : 0;
 }
 
+function waitMinutes(flags) {
+  if (flags.timeout === undefined) return DEFAULT_WAIT_MINUTES;
+  const minutes = Number(flags.timeout);
+  if (!(minutes > 0)) throw new UsageError(`Not a valid number of minutes: ${flags.timeout}`);
+  return minutes;
+}
+
+/** One ask: null when the server could not be reached, otherwise its answer. */
+async function askOnce(context, id, since, limitMs) {
+  try {
+    const { port } = await startPage(context);
+    const reply = await fetchWait(port, id, since, limitMs);
+    return typeof reply?.seq === 'number' ? reply : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Blocks until the person presses Notify on the page and this session has answers, then prints them. */
+async function cmdWait(context) {
+  const { root, flags, io } = context;
+  const minutes = waitMinutes(flags);
+  const deadline = Date.now() + minutes * 60 * 1000;
+  const id = newId();
+  let since;
+  while (Date.now() < deadline) {
+    const reply = await askOnce(context, id, since, deadline - Date.now());
+    if (!reply) {
+      await sleep(Math.max(0, Math.min(RETRY_MS, deadline - Date.now())));
+      continue;
+    }
+    since = reply.seq;
+    if (reply.notified && await deliver(root, sessionFor(io), io.out)) return 0;
+  }
+  io.out(`No answers were sent from the page within ${minutes} minutes. Collect any with: ${APP_NAME} pending`);
+  return 0;
+}
+
 async function cmdOpen(context) {
   const { url } = await startPage(context);
   openBrowser(url, context.io.env);
@@ -248,6 +290,7 @@ const COMMANDS = Object.freeze({
   list: cmdList,
   pending: cmdPending,
   done: cmdDone,
+  wait: cmdWait,
   open: cmdOpen,
   serve: cmdServe,
   stop: cmdStop,
@@ -275,8 +318,14 @@ function readProcessStdin() {
 }
 
 function defaultIo() {
+  // A reader that goes away early (for example `| head -1`) must not crash the command half way.
+  let readerGone = false;
+  process.stdout.on('error', (error) => {
+    if (error.code !== 'EPIPE') throw error;
+    readerGone = true;
+  });
   return {
-    out: (text) => process.stdout.write(`${text}\n`),
+    out: (text) => { if (!readerGone) process.stdout.write(`${text}\n`); },
     err: (text) => process.stderr.write(`${text}\n`),
     readStdin: readProcessStdin,
     env: process.env,

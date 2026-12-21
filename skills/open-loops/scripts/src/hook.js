@@ -112,15 +112,17 @@ async function matchingItems(root, session) {
   return items.filter((item) => matchesSession(item, session));
 }
 
-async function runPrompt(root, session, write) {
+/** Hands this session its pending answers and records that it has them. Returns whether there were any. */
+export async function deliver(root, session, write) {
   const items = await matchingItems(root, session);
   const { text, ids } = formatPrompt(items);
-  if (!text) return;
+  if (!text) return false;
   await write(text);
   const refs = items
     .filter((item) => ids.includes(item.id))
     .map((item) => ({ id: item.id, answeredAt: item.answer?.at ?? null }));
   await markDelivered(root, refs);
+  return true;
 }
 
 async function runSession(root, session, write) {
@@ -138,7 +140,7 @@ export async function runHook(kind, { root, stdinText, env, cwd, write }) {
   try {
     const session = parseHookInput(stdinText, env, cwd);
     if (kind === 'session') await runSession(root, session, write);
-    else await runPrompt(root, session, write);
+    else await deliver(root, session, write);
   } catch (error) {
     await logError(root, error);
   }
