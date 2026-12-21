@@ -5,7 +5,7 @@ import path from 'node:path';
 import { tmpDir, baseItem } from './helpers.js';
 import { createItem, answerItem, dismissItem, readItem, markDelivered } from '../skills/open-loops/scripts/src/store.js';
 import {
-  parseHookInput, formatPrompt, formatSession, runHook, STANDING_INSTRUCTION,
+  parseHookInput, formatPrompt, formatSession, runHook, deliver, STANDING_INSTRUCTION,
 } from '../skills/open-loops/scripts/src/hook.js';
 
 const stored = (overrides) => ({
@@ -197,4 +197,17 @@ test('the hook logs item files it could not read', async () => {
   await fs.writeFile(path.join(root, 'items', 'bad.json'), '{oops');
   await runHook('prompt', { root, stdinText: '{"cwd":"/work/proj"}', env: {}, cwd: '/x', write: () => {} });
   assert.match(await fs.readFile(path.join(root, 'hook.log'), 'utf8'), /bad\.json/);
+});
+
+test('a waiting session takes only the answers to its own questions, not another session\'s in the same folder', async () => {
+  const root = await tmpDir();
+  const mine = await createItem(root, baseItem({ sessionId: 'me', cwd: '/work/proj' }));
+  const theirs = await createItem(root, baseItem({ sessionId: 'other', cwd: '/work/proj/sub' }));
+  const nobody = await createItem(root, baseItem({ sessionId: '', cwd: '/work/proj' }));
+  for (const item of [mine, theirs, nobody]) await answerItem(root, item.id, { verdict: 'approve' });
+  const lines = [];
+  const session = { sessionId: 'me', dirs: ['/work'] };
+  assert.equal(await deliver(root, session, (text) => lines.push(text), { ownOnly: true }), true);
+  assert.ok(lines[0].includes(mine.id) && lines[0].includes(nobody.id) && !lines[0].includes(theirs.id));
+  assert.equal((await readItem(root, theirs.id)).status, 'answered');
 });

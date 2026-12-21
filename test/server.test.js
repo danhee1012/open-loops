@@ -271,7 +271,7 @@ test('a wait is held until the page notifies, and the page is told someone was l
   await pause(60);
   assert.equal((await call(port, 'GET', '/api/items')).json().listening, true);
   const sent = await call(port, 'POST', '/api/notify', { body: {} });
-  assert.deepEqual(sent.json(), { listening: 1, seq: 1 });
+  assert.deepEqual(sent.json(), { listening: 1, ready: 0, covered: 0, seq: 1 });
   assert.deepEqual((await waiting).json(), { seq: 1, notified: true });
 });
 
@@ -296,4 +296,17 @@ test('notify is refused from another origin', async (t) => {
   const { port } = await start(t);
   const res = await call(port, 'POST', '/api/notify', { headers: { Origin: 'http://evil.example' }, body: {} });
   assert.equal(res.status, 403);
+});
+
+test('notify says how many of the ready answers have their own session waiting', async (t) => {
+  const { root, port } = await start(t);
+  const mine = await createItem(root, baseItem({ sessionId: 's1' }));
+  const theirs = await createItem(root, baseItem({ sessionId: 's2' }));
+  await answerItem(root, mine.id, { verdict: 'approve' });
+  await answerItem(root, theirs.id, { verdict: 'reject' });
+  const waiting = call(port, 'GET', '/api/wait?id=aaa&session=s1');
+  await pause(60);
+  assert.deepEqual((await call(port, 'GET', '/api/items')).json().waitingSessions, ['s1']);
+  assert.deepEqual((await call(port, 'POST', '/api/notify', { body: {} })).json(), { listening: 1, ready: 2, covered: 1, seq: 1 });
+  await waiting;
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   escapeHtml, renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   sessionKey, groupSessions, itemsForSession, resolveTheme,
-  notifyState,
+  notifyState, notifyMessage,
 } from '../skills/open-loops/scripts/web/render.js';
 
 const item = (overrides) => ({
@@ -159,13 +159,29 @@ test('resolveTheme follows the system unless light or dark was chosen', () => {
   assert.equal(resolveTheme('nonsense', false), 'light');
 });
 
+const pick = ({ ready, visible, label }) => ({ ready, visible, label });
+
 test('notifyState counts answers that have not reached Claude and words the button', () => {
   const items = [
     { status: 'open' }, { status: 'answered' }, { status: 'answered' },
     { status: 'dismissed' }, { status: 'dismissed', deliveredAt: 'x' }, { status: 'delivered' }, { status: 'done' },
   ];
-  assert.deepEqual(notifyState(items), { ready: 3, visible: true, label: 'Notify Claude (3 answers)' });
-  assert.deepEqual(notifyState([{ status: 'answered' }]), { ready: 1, visible: true, label: 'Notify Claude (1 answer)' });
-  assert.deepEqual(notifyState([{ status: 'open' }]), { ready: 0, visible: true, label: 'Notify Claude' });
-  assert.deepEqual(notifyState([{ status: 'done' }]), { ready: 0, visible: false, label: 'Notify Claude' });
+  assert.deepEqual(pick(notifyState(items)), { ready: 3, visible: true, label: 'Notify Claude (3 answers)' });
+  assert.deepEqual(pick(notifyState([{ status: 'answered' }])), { ready: 1, visible: true, label: 'Notify Claude (1 answer)' });
+  assert.deepEqual(pick(notifyState([{ status: 'open' }])), { ready: 0, visible: true, label: 'Notify Claude' });
+  assert.deepEqual(pick(notifyState([{ status: 'done' }])), { ready: 0, visible: false, label: 'Notify Claude' });
+});
+
+test('notifyMessage only claims Claude was notified for answers whose session is waiting', () => {
+  assert.match(notifyMessage({ ready: 2, covered: 2 }), /^Claude has been notified/);
+  assert.match(notifyMessage({ ready: 3, covered: 1 }), /^Claude has been notified about 1 of 3 answers\. The other 2 /);
+  assert.match(notifyMessage({ ready: 2, covered: 0 }), /^No Claude session is waiting for these/);
+});
+
+test('notifyState says whether the sessions that asked are waiting', () => {
+  const items = [{ status: 'answered', sessionId: 's1' }, { status: 'answered', sessionId: 's2' }];
+  assert.equal(notifyState(items, ['s1', 's2']).hint, 'Claude is waiting for these.');
+  assert.equal(notifyState(items, ['s1']).hint, 'Claude is waiting for 1 of these.');
+  assert.match(notifyState(items, []).hint, /^Claude is not waiting/);
+  assert.equal(notifyState([{ status: 'open' }], []).hint, 'Answer above first.');
 });
