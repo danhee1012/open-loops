@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   escapeHtml, renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   sessionKey, groupSessions, itemsForSession, resolveTheme,
+  notifyState,
 } from '../skills/open-loops/scripts/web/render.js';
 
 const item = (overrides) => ({
@@ -156,4 +157,15 @@ test('resolveTheme follows the system unless light or dark was chosen', () => {
   assert.equal(resolveTheme('light', true), 'light');
   assert.equal(resolveTheme('dark', false), 'dark');
   assert.equal(resolveTheme('nonsense', false), 'light');
+});
+
+test('notifyState counts answers that have not reached Claude and words the button', () => {
+  const items = [
+    { status: 'open' }, { status: 'answered' }, { status: 'answered' },
+    { status: 'dismissed' }, { status: 'dismissed', deliveredAt: 'x' }, { status: 'delivered' }, { status: 'done' },
+  ];
+  assert.deepEqual(notifyState(items), { ready: 3, visible: true, label: 'Notify Claude (3 answers)' });
+  assert.deepEqual(notifyState([{ status: 'answered' }]), { ready: 1, visible: true, label: 'Notify Claude (1 answer)' });
+  assert.deepEqual(notifyState([{ status: 'open' }]), { ready: 0, visible: true, label: 'Notify Claude' });
+  assert.deepEqual(notifyState([{ status: 'done' }]), { ready: 0, visible: false, label: 'Notify Claude' });
 });

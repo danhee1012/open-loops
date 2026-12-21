@@ -84,8 +84,8 @@ test('the plugin command on the path runs the same program', async () => {
 
 test('the main skill stays short and shows every kind of item', async () => {
   const text = await readText(`skills/${APP_NAME}/SKILL.md`);
-  assert.ok(text.split('\n').length <= 90);
-  for (const kind of ['--kind confirm', '--kind question', '--kind feedback', '--project', 'open-loops done', 'scripts/bin/open-loops', 'open-loops setup', 'open-loops pending']) {
+  assert.ok(text.split('\n').length <= 100);
+  for (const kind of ['--kind confirm', '--kind question', '--kind feedback', '--project', 'open-loops done', 'scripts/bin/open-loops', 'open-loops setup', 'open-loops pending', 'open-loops wait']) {
     assert.ok(text.includes(kind), `skill should mention ${kind}`);
   }
 });
@@ -116,7 +116,7 @@ test('the project name is hard-coded only where allowed', async () => {
 
 test('the readme covers install, the loop, and where data lives', async () => {
   const text = await readText('README.md');
-  for (const needle of ['/plugin install', 'npx skills add', 'open-loops setup', 'open-loops add', '~/.claude/', 'MIT', 'macOS and Linux']) {
+  for (const needle of ['/plugin install', 'npx skills add', 'open-loops setup', 'open-loops wait', 'Notify Claude', 'open-loops add', '~/.claude/', 'MIT', 'macOS and Linux']) {
     assert.ok(text.includes(needle), `README should mention ${needle}`);
   }
   assert.match(await readText('LICENSE'), /^MIT License/);

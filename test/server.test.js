@@ -8,14 +8,14 @@ import { createItem, readItem, answerItem, markDelivered, markDone } from '../sk
 import { snapshotArtifacts } from '../skills/open-loops/scripts/src/artifacts.js';
 import { createServer } from '../skills/open-loops/scripts/src/server.js';
 
-async function start(t) {
+async function start(t, options = {}) {
   const root = await tmpDir();
   const webDir = await tmpDir('ct-web-');
   await fs.writeFile(path.join(webDir, 'index.html'), '<!doctype html><title>page</title>');
   await fs.writeFile(path.join(webDir, 'app.js'), 'export {};');
   await fs.writeFile(path.join(webDir, 'render.js'), 'export {};');
   await fs.writeFile(path.join(webDir, 'style.css'), 'body{}');
-  const server = createServer({ root, webDir, version: '9.9.9' });
+  const server = createServer({ root, webDir, version: '9.9.9', ...options });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections?.(); }));
   return { root, port: server.address().port };
@@ -261,4 +261,39 @@ test('a page that says it is closing is no longer counted as open', async (t) =>
   assert.equal((await call(port, 'GET', '/api/status')).json().pageConnected, true);
   assert.equal((await call(port, 'POST', '/api/page/closed', { body: {} })).status, 200);
   assert.equal((await call(port, 'GET', '/api/status')).json().pageConnected, false);
+});
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('a wait is held until the page notifies, and the page is told someone was listening', async (t) => {
+  const { port } = await start(t);
+  const waiting = call(port, 'GET', '/api/wait?id=aaa');
+  await pause(60);
+  assert.equal((await call(port, 'GET', '/api/items')).json().listening, true);
+  const sent = await call(port, 'POST', '/api/notify', { body: {} });
+  assert.deepEqual(sent.json(), { listening: 1, seq: 1 });
+  assert.deepEqual((await waiting).json(), { seq: 1, notified: true });
+});
+
+test('a wait that missed a notification is answered at once', async (t) => {
+  const { port } = await start(t);
+  await call(port, 'POST', '/api/notify', { body: {} });
+  assert.deepEqual((await call(port, 'GET', '/api/wait?id=aaa&since=0')).json(), { seq: 1, notified: true });
+});
+
+test('notifying with nobody waiting reports no listeners', async (t) => {
+  const { port } = await start(t);
+  assert.equal((await call(port, 'GET', '/api/items')).json().listening, false);
+  assert.equal((await call(port, 'POST', '/api/notify', { body: {} })).json().listening, 0);
+});
+
+test('a held wait is let go after the hold time without a notification', async (t) => {
+  const { port } = await start(t, { waitHoldMs: 40 });
+  assert.deepEqual((await call(port, 'GET', '/api/wait?id=aaa')).json(), { seq: 0, notified: false });
+});
+
+test('notify is refused from another origin', async (t) => {
+  const { port } = await start(t);
+  const res = await call(port, 'POST', '/api/notify', { headers: { Origin: 'http://evil.example' }, body: {} });
+  assert.equal(res.status, 403);
 });

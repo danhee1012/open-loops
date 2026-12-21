@@ -65,3 +65,56 @@ test('the whole loop: add, answer in the page, deliver by hook, mark done', asyn
   const after = await (await fetch(`${url}/api/items`)).json();
   assert.equal(after.items[0].status, 'done');
 });
+
+test('wait: the notify button on the page wakes a waiting command with the answers', async (t) => {
+  const root = await tmpDir();
+  const cwd = await tmpDir('ct-work-');
+  const env = { ...process.env, OPEN_LOOPS_HOME: root, OPEN_LOOPS_NO_OPEN: '1', OPEN_LOOPS_PORT: '0', CLAUDE_CODE_SESSION_ID: 'sess-w' };
+  delete env.CLAUDE_PROJECT_DIR;
+  const run = (args, stdin) => tracker(args, { env, cwd, stdin });
+  t.after(() => run(['stop']));
+  const added = await run(['add', '--kind', 'confirm', '--title', 'Ship it?']);
+  const id = /^Added ([a-z0-9]{6}):/m.exec(added.stdout)[1];
+  const url = /^Page: (http:\/\/localhost:\d+)$/m.exec(added.stdout)[1];
+  const post = (urlPath, body) => fetch(`${url}${urlPath}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url }, body: JSON.stringify(body),
+  });
+
+  const waiting = run(['wait']);
+  for (let tries = 0; tries < 100; tries += 1) {
+    if ((await (await fetch(`${url}/api/items`)).json()).listening) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await post(`/api/items/${id}/answer`, { verdict: 'approve' });
+  assert.equal((await (await post('/api/notify', {})).json()).listening, 1);
+
+  const woke = await waiting;
+  assert.equal(woke.code, 0, woke.stderr);
+  assert.ok(woke.stdout.includes(id) && woke.stdout.includes('APPROVE'));
+  assert.ok(woke.stdout.includes(`open-loops done ${id}`));
+  // Delivered once: the prompt hook has nothing left to hand over.
+  assert.equal((await run(['hook', 'prompt'], JSON.stringify({ cwd, session_id: 'sess-w' }))).stdout, '');
+});
+
+test('wait gives up quietly after its time limit', async (t) => {
+  const root = await tmpDir();
+  const cwd = await tmpDir('ct-work-');
+  const env = { ...process.env, OPEN_LOOPS_HOME: root, OPEN_LOOPS_NO_OPEN: '1', OPEN_LOOPS_PORT: '0' };
+  t.after(() => tracker(['stop'], { env, cwd }));
+  const result = await tracker(['wait', '--timeout', '0.005'], { env, cwd });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /^No answers were sent/);
+});
+
+test('a reader that closes the pipe early does not crash the command', async () => {
+  const root = await tmpDir();
+  const cwd = await tmpDir('ct-work-');
+  const errFile = path.join(root, 'stderr.txt');
+  const env = { ...process.env, OPEN_LOOPS_HOME: root, CLAUDE_CONFIG_DIR: root, OPEN_LOOPS_NO_SERVER: '1', BIN: BIN_PATH, ERR: errFile };
+  await new Promise((resolve) => {
+    execFile('sh', ['-c', 'node "$BIN" add --kind confirm --title "Piped?" 2>"$ERR" | { exec <&-; sleep 0.6; }'], { env, cwd }, resolve);
+  });
+  assert.equal(await fs.readFile(errFile, 'utf8'), '');
+  const listed = await tracker(['list', '--all'], { env, cwd });
+  assert.match(listed.stdout, /Piped\?/);
+});
