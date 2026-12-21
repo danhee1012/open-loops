@@ -226,10 +226,10 @@ function waitMinutes(flags) {
 }
 
 /** One ask: null when the server could not be reached, otherwise its answer. */
-async function askOnce(context, id, since, limitMs) {
+async function askOnce(context, waiter, limitMs) {
   try {
     const { port } = await startPage(context);
-    const reply = await fetchWait(port, id, since, limitMs);
+    const reply = await fetchWait(port, waiter, limitMs);
     return typeof reply?.seq === 'number' ? reply : null;
   } catch {
     return null;
@@ -241,16 +241,17 @@ async function cmdWait(context) {
   const { root, flags, io } = context;
   const minutes = waitMinutes(flags);
   const deadline = Date.now() + minutes * 60 * 1000;
+  const session = sessionFor(io);
   const id = newId();
   let since;
   while (Date.now() < deadline) {
-    const reply = await askOnce(context, id, since, deadline - Date.now());
+    const reply = await askOnce(context, { id, session: session.sessionId, since }, deadline - Date.now());
     if (!reply) {
       await sleep(Math.max(0, Math.min(RETRY_MS, deadline - Date.now())));
       continue;
     }
     since = reply.seq;
-    if (reply.notified && await deliver(root, sessionFor(io), io.out)) return 0;
+    if (reply.notified && await deliver(root, session, io.out, { ownOnly: true })) return 0;
   }
   io.out(`No answers were sent from the page within ${minutes} minutes. Collect any with: ${APP_NAME} pending`);
   return 0;

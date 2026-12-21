@@ -166,11 +166,29 @@ export function itemsForSession(items, key) {
 const awaitsDelivery = (item) => item.status === 'answered' || (item.status === 'dismissed' && !item.deliveredAt);
 
 /** What the Notify button at the bottom of the page shows. */
-export function notifyState(items) {
-  const ready = items.filter(awaitsDelivery).length;
+export function notifyState(items, waitingSessions = []) {
+  const pending = items.filter(awaitsDelivery);
+  const ready = pending.length;
+  const covered = pending.filter((item) => waitingSessions.includes(item.sessionId)).length;
   const visible = ready > 0 || items.some((item) => item.status === 'open');
   const label = ready === 0 ? 'Notify Claude' : `Notify Claude (${ready} ${ready === 1 ? 'answer' : 'answers'})`;
-  return { ready, visible, label };
+  return { ready, visible, label, hint: notifyHint(ready, covered) };
+}
+
+function notifyHint(ready, covered) {
+  if (ready === 0) return 'Answer above first.';
+  if (covered === ready) return 'Claude is waiting for these.';
+  if (covered > 0) return `Claude is waiting for ${covered} of these.`;
+  return 'Claude is not waiting for these; they go out with your next message in that session.';
+}
+
+/** What to say after Notify was pressed. Only claims delivery for answers whose own session is waiting. */
+export function notifyMessage({ ready, covered }) {
+  if (covered >= ready && covered > 0) return 'Claude has been notified and is picking up your answers.';
+  if (covered > 0) {
+    return `Claude has been notified about ${covered} of ${ready} answers. The other ${ready - covered} go out with your next message in the session that asked.`;
+  }
+  return 'No Claude session is waiting for these. They go out with your next message in the session that asked.';
 }
 
 export function resolveTheme(choice, systemIsDark) {

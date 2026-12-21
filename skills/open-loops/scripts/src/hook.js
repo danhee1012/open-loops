@@ -113,8 +113,11 @@ async function matchingItems(root, session) {
 }
 
 /** Hands this session its pending answers and records that it has them. Returns whether there were any. */
-export async function deliver(root, session, write) {
-  const items = await matchingItems(root, session);
+export async function deliver(root, session, write, { ownOnly = false } = {}) {
+  const matching = await matchingItems(root, session);
+  // A session that is waiting must not take answers meant for another session working nearby.
+  const isOwn = (item) => !item.sessionId || !session.sessionId || item.sessionId === session.sessionId;
+  const items = ownOnly ? matching.filter(isOwn) : matching;
   const { text, ids } = formatPrompt(items);
   if (!text) return false;
   await write(text);

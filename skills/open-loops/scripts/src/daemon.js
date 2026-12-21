@@ -58,8 +58,8 @@ function getJson(port, urlPath, timeoutMs) {
 export const fetchStatus = (port) => getJson(port, '/api/status', STATUS_TIMEOUT_MS);
 
 /** Asks to be told when the person presses Notify. Resolves null when the server cannot be reached in time. */
-export function fetchWait(port, id, since, limitMs = WAIT_TIMEOUT_MS) {
-  const query = since === undefined ? `id=${id}` : `id=${id}&since=${since}`;
+export function fetchWait(port, { id, session = '', since }, limitMs = WAIT_TIMEOUT_MS) {
+  const query = new URLSearchParams({ id, session, ...(since === undefined ? {} : { since: String(since) }) });
   return getJson(port, `/api/wait?${query}`, Math.max(1, Math.min(limitMs, WAIT_TIMEOUT_MS)));
 }
 

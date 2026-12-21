@@ -141,27 +141,32 @@ function decodeSegment(segment) {
   }
 }
 
+const awaitsDelivery = (item) => item.status === 'answered' || (item.status === 'dismissed' && !item.deliveredAt);
+
 /** Tracks commands waiting for the person to press Notify on the page. */
 function createWaitRoom(holdMs) {
-  const room = { seq: 0, held: new Set(), seenAt: new Map() };
+  const room = { seq: 0, held: new Set(), seen: new Map() };
 
-  const listening = () => {
+  /** Everyone waiting now: a map from waiter id to the session it waits for. */
+  const waiters = () => {
     const now = Date.now();
-    const ids = new Set([...room.held].map((waiter) => waiter.id));
-    for (const [id, at] of room.seenAt) {
-      if (now - at < WAITER_SEEN_WINDOW_MS) ids.add(id);
-      else room.seenAt.delete(id);
+    const found = new Map([...room.held].map((waiter) => [waiter.id, waiter.session]));
+    for (const [id, { at, session }] of room.seen) {
+      if (now - at < WAITER_SEEN_WINDOW_MS) found.set(id, session);
+      else room.seen.delete(id);
     }
-    return ids.size;
+    return found;
   };
+  const listening = () => waiters().size;
+  const sessions = () => [...new Set([...waiters().values()].filter(Boolean))];
 
   /** Resolves true when a notification arrives, false when the hold time passes or the caller leaves. */
-  const hold = (id, res) => new Promise((resolve) => {
-    const waiter = { id };
+  const hold = (id, session, res) => new Promise((resolve) => {
+    const waiter = { id, session };
     waiter.release = (notified) => {
       clearTimeout(timer);
       room.held.delete(waiter);
-      room.seenAt.set(id, Date.now());
+      room.seen.set(id, { at: Date.now(), session });
       resolve(notified);
     };
     const timer = setTimeout(() => waiter.release(false), holdMs);
@@ -171,12 +176,13 @@ function createWaitRoom(holdMs) {
 
   const notify = () => {
     room.seq += 1;
-    const count = listening();
+    const result = { listening: listening(), sessions: sessions(), seq: room.seq };
     for (const waiter of [...room.held]) waiter.release(true);
-    return { listening: count, seq: room.seq };
+    return result;
   };
 
-  return { listening, hold, notify, seq: () => room.seq, touch: (id) => room.seenAt.set(id, Date.now()) };
+  const touch = (id, session) => room.seen.set(id, { at: Date.now(), session });
+  return { listening, sessions, hold, notify, touch, seq: () => room.seq };
 }
 
 function buildRoutes({ root, webDir, version, waitHoldMs = WAIT_HOLD_MS }) {
@@ -205,7 +211,7 @@ function buildRoutes({ root, webDir, version, waitHoldMs = WAIT_HOLD_MS }) {
       handle: async (req, res) => {
         const { items, unreadable } = await listItems(root);
         state.pageSeenAt = Date.now();
-        sendJson(res, 200, { app: APP_NAME, version, items, unreadable, listening: waitRoom.listening() > 0 });
+        sendJson(res, 200, { app: APP_NAME, version, items, unreadable, listening: waitRoom.listening() > 0, waitingSessions: waitRoom.sessions() });
       },
     },
     {
@@ -231,8 +237,9 @@ function buildRoutes({ root, webDir, version, waitHoldMs = WAIT_HOLD_MS }) {
         const query = new URL(req.url, 'http://localhost').searchParams;
         const id = query.get('id') || 'unnamed';
         const since = query.has('since') ? Number(query.get('since')) : waitRoom.seq();
-        waitRoom.touch(id);
-        const notified = since !== waitRoom.seq() || await waitRoom.hold(id, res);
+        const session = query.get('session') || '';
+        waitRoom.touch(id, session);
+        const notified = since !== waitRoom.seq() || await waitRoom.hold(id, session, res);
         if (!res.destroyed) sendJson(res, 200, { seq: waitRoom.seq(), notified });
       },
     },
@@ -241,7 +248,11 @@ function buildRoutes({ root, webDir, version, waitHoldMs = WAIT_HOLD_MS }) {
       matches: pattern(/^\/api\/notify$/),
       handle: async (req, res) => {
         await readJsonBody(req);
-        sendJson(res, 200, waitRoom.notify());
+        const { items } = await listItems(root);
+        const ready = items.filter(awaitsDelivery);
+        const { listening, sessions, seq } = waitRoom.notify();
+        const covered = ready.filter((item) => sessions.includes(item.sessionId)).length;
+        sendJson(res, 200, { listening, ready: ready.length, covered, seq });
       },
     },
     {

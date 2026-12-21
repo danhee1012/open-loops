@@ -1,6 +1,6 @@
 {
   "name": "open-loops",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "A local page that lists what your AI coding session is waiting on you for, and sends your answers back.",
   "type": "module",
   "license": "MIT",
