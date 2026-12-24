@@ -178,12 +178,28 @@ async function acquireLock(root) {
   }
 }
 
-async function currentServer(root, version) {
-  const running = await healthyInfo(root);
-  return running && running.version === version && existsSync(running.pluginRoot) ? running : null;
+const RELEASE_VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
+
+/** True when `running` is a later release than `wanted`. Anything that is not x.y.z is never newer. */
+export function isNewerVersion(running, wanted) {
+  const a = RELEASE_VERSION.exec(running ?? '');
+  const b = RELEASE_VERSION.exec(wanted ?? '');
+  if (!a || !b) return false;
+  for (let part = 1; part <= 3; part += 1) {
+    const difference = Number(a[part]) - Number(b[part]);
+    if (difference !== 0) return difference > 0;
+  }
+  return false;
 }
 
-/** Makes sure a current page server is running, replacing a stale or outdated one. */
+/** A running server is good enough when it is this version or a newer one: an older command must not downgrade it. */
+async function currentServer(root, version) {
+  const running = await healthyInfo(root);
+  if (!running || !existsSync(running.pluginRoot)) return null;
+  return running.version === version || isNewerVersion(running.version, version) ? running : null;
+}
+
+/** Makes sure a current page server is running, replacing a stale or older one. */
 export async function ensureServer(root, { version, pluginRoot, port }) {
   const running = await currentServer(root, version);
   if (running) return describe(running, false);

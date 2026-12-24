@@ -47,6 +47,7 @@ test('the whole loop: add, answer in the page, deliver by hook, mark done', asyn
   assert.equal(answered.status, 200);
 
   // 4. The next prompt, in a new session after /clear, delivers the answer once.
+  await run(['hook', 'end'], JSON.stringify({ cwd, session_id: listed.items[0].sessionId, reason: 'clear' }));
   const hookInput = JSON.stringify({ cwd, session_id: 'new-session' });
   const delivered = await run(['hook', 'prompt'], hookInput);
   assert.equal(delivered.code, 0);

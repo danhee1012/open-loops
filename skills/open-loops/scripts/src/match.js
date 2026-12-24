@@ -28,3 +28,14 @@ export function matchesSession(item, session) {
   if (!item.cwd) return false;
   return session.dirs.some((dir) => isInside(item.cwd, dir) || isInside(dir, item.cwd));
 }
+
+/**
+ * Who may receive an item's answer. The session that asked always may. Another
+ * session in a matching folder may only when the item has no owner, or when
+ * `ownerGone` says the session that asked can no longer collect it.
+ */
+export function mayReceive(item, session, ownerGone) {
+  if (!matchesSession(item, session)) return false;
+  if (!item.sessionId || item.sessionId === session.sessionId) return true;
+  return ownerGone;
+}

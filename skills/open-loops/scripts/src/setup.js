@@ -6,11 +6,12 @@ import { APP_NAME } from './constants.js';
 /** The same session kinds the plugin's hooks.json listens for. */
 export const SESSION_MATCHER = 'startup|resume|clear|compact|fork';
 
-const OWN_COMMAND = new RegExp(`[\\\\/]scripts[\\\\/]bin[\\\\/]${APP_NAME}" hook (prompt|session)$`);
+const OWN_COMMAND = new RegExp(`[\\\\/]scripts[\\\\/]bin[\\\\/]${APP_NAME}" hook (prompt|session|end)$`);
 const HOOK_TIMEOUT_SECONDS = 10;
 const EVENTS = Object.freeze([
   { event: 'UserPromptSubmit', kind: 'prompt' },
   { event: 'SessionStart', kind: 'session', matcher: SESSION_MATCHER },
+  { event: 'SessionEnd', kind: 'end' },
 ]);
 
 export class SettingsError extends Error {}
@@ -62,7 +63,7 @@ export function withoutHooks(settings) {
   return events.length > 0 ? { ...rest, hooks: Object.fromEntries(events) } : rest;
 }
 
-/** Returns the settings with both hooks pointing at this copy of the program. */
+/** Returns the settings with the hooks pointing at this copy of the program. */
 export function withHooks(settings, binPath) {
   const clean = withoutHooks(settings);
   const hooks = { ...(clean.hooks ?? {}) };

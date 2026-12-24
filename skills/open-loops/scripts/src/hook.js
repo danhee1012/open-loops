@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { APP_NAME, LIMITS, STATUS } from './constants.js';
 import { listItems, markDelivered } from './store.js';
-import { matchesSession } from './match.js';
+import { mayReceive } from './match.js';
+import { touchSession, endSession, readSession, isSessionGone } from './sessions.js';
 
 const TAG = `[${APP_NAME}]`;
 // Includes NEL (U+0085) and the separators some readers treat as line breaks.
@@ -104,17 +105,31 @@ async function logError(root, error) {
   }
 }
 
-async function matchingItems(root, session) {
+/** Finds out, once per owning session, whether it can still collect its own answers. */
+async function goneOwners(root, items, session, now) {
+  const lastSigns = new Map();
+  for (const item of items) {
+    if (item.sessionId && item.sessionId !== session.sessionId) lastSigns.set(item.sessionId, item.createdAt);
+  }
+  const checks = [...lastSigns].map(async ([sessionId, lastSign]) => (
+    isSessionGone(await readSession(root, sessionId), lastSign, now) ? sessionId : null
+  ));
+  return new Set((await Promise.all(checks)).filter(Boolean));
+}
+
+/** The items this session may be handed: its own, and those of sessions in its folders that are gone. */
+async function matchingItems(root, session, now = Date.now()) {
   const { items, unreadable } = await listItems(root);
   if (unreadable.length > 0) {
     await logError(root, new Error(`Could not read item files: ${unreadable.join(', ')}`));
   }
-  return items.filter((item) => matchesSession(item, session));
+  const gone = await goneOwners(root, items, session, now);
+  return items.filter((item) => mayReceive(item, session, gone.has(item.sessionId)));
 }
 
 /** Hands this session its pending answers and records that it has them. Returns whether there were any. */
-export async function deliver(root, session, write, { ownOnly = false } = {}) {
-  const matching = await matchingItems(root, session);
+export async function deliver(root, session, write, { ownOnly = false, now } = {}) {
+  const matching = await matchingItems(root, session, now);
   // A session that is waiting must not take answers meant for another session working nearby.
   const isOwn = (item) => !item.sessionId || !session.sessionId || item.sessionId === session.sessionId;
   const items = ownOnly ? matching.filter(isOwn) : matching;
@@ -128,22 +143,32 @@ export async function deliver(root, session, write, { ownOnly = false } = {}) {
   return true;
 }
 
-async function runSession(root, session, write) {
+async function runSession(root, session, write, now) {
   let items = [];
   try {
-    items = await matchingItems(root, session);
+    items = await matchingItems(root, session, now);
   } catch (error) {
     await logError(root, error);
   }
   await write(formatSession(items));
 }
 
-/** Entry point for both hooks. Never rejects: a hook must not block the user's prompt. */
-export async function runHook(kind, { root, stdinText, env, cwd, write }) {
+/** Keeps the record of which sessions are alive. A failure here must not stop the hook's real work. */
+async function noteSession(root, kind, sessionId, now) {
+  try {
+    await (kind === 'end' ? endSession : touchSession)(root, sessionId, now);
+  } catch (error) {
+    await logError(root, error);
+  }
+}
+
+/** Entry point for all three hooks. Never rejects: a hook must not block the user's prompt. */
+export async function runHook(kind, { root, stdinText, env, cwd, write, now = Date.now() }) {
   try {
     const session = parseHookInput(stdinText, env, cwd);
-    if (kind === 'session') await runSession(root, session, write);
-    else await deliver(root, session, write);
+    await noteSession(root, kind, session.sessionId, now);
+    if (kind === 'session') await runSession(root, session, write, now);
+    else if (kind === 'prompt') await deliver(root, session, write, { now });
   } catch (error) {
     await logError(root, error);
   }

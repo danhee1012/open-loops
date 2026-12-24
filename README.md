@@ -44,7 +44,7 @@ Claude use the tracker in every session without being asked, run this once:
 node ~/.claude/skills/open-loops/scripts/bin/open-loops setup
 ```
 
-It adds two hooks to your Claude Code settings file and nothing else.
+It adds three hooks to your Claude Code settings file and nothing else.
 `open-loops setup --remove` takes them out again.
 
 ### As a plugin

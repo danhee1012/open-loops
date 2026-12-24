@@ -20,7 +20,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 const STDIN_TIMEOUT_MS = 2000;
-const HOOK_KINDS = ['prompt', 'session'];
+const HOOK_KINDS = Object.freeze(['prompt', 'session', 'end']);
 
 const BOOLEAN_FLAGS = ['all', 'json', 'help', 'version', 'remove'];
 const REPEATED_FLAGS = ['option', 'artifact', 'text-artifact'];
@@ -40,7 +40,7 @@ const HELP = `Usage:
   ${APP_NAME} serve [--port N]          run the page server in the foreground
   ${APP_NAME} stop                      stop the background page server
   ${APP_NAME} setup [--remove]          skill install only: have answers delivered by themselves
-  ${APP_NAME} hook prompt|session       hook entry points (read JSON on stdin)
+  ${APP_NAME} hook prompt|session|end   hook entry points (read JSON on stdin)
   ${APP_NAME} --version | --help`;
 
 class UsageError extends Error {}
@@ -155,7 +155,7 @@ async function answersArrive(env) {
   }
 }
 
-/** For a plain skill install: adds (or removes) the two hooks the plugin would otherwise provide. */
+/** For a plain skill install: adds (or removes) the hooks the plugin would otherwise provide. */
 async function cmdSetup({ flags, io }) {
   const file = settingsFile(io.env);
   const settings = await readSettings(file);
@@ -169,7 +169,7 @@ async function cmdSetup({ flags, io }) {
     return 0;
   }
   await writeSettings(file, withHooks(settings, BIN_PATH));
-  io.out(`Added two hooks to ${file}. They take effect in new sessions; undo with: ${APP_NAME} setup --remove`);
+  io.out(`Added three hooks to ${file}. They take effect in new sessions; undo with: ${APP_NAME} setup --remove`);
   return 0;
 }
 

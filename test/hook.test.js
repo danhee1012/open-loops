@@ -96,7 +96,7 @@ test('prompt hook prints matching answers and marks them delivered', async () =>
   await answerItem(root, mine.id, { verdict: 'approve' });
   await answerItem(root, other.id, { verdict: 'reject' });
   const out = collector();
-  await runHook('prompt', { root, stdinText: '{"cwd":"/work/proj","session_id":"new"}', env: {}, cwd: '/x', write: out.write });
+  await runHook('prompt', { root, stdinText: '{"cwd":"/work/proj","session_id":"s1"}', env: {}, cwd: '/x', write: out.write });
   assert.equal(out.chunks.length, 1);
   assert.ok(out.chunks[0].includes(mine.id) && out.chunks[0].includes('APPROVE'));
   assert.ok(!out.chunks[0].includes(other.id));
@@ -108,7 +108,7 @@ test('prompt hook delivers a dismissal once', async () => {
   const root = await tmpDir();
   const item = await createItem(root, baseItem({ cwd: '/work/proj' }));
   await dismissItem(root, item.id);
-  const input = { root, stdinText: '{"cwd":"/work/proj"}', env: {}, cwd: '/x' };
+  const input = { root, stdinText: '{"cwd":"/work/proj","session_id":"s1"}', env: {}, cwd: '/x' };
   const first = collector();
   await runHook('prompt', { ...input, write: first.write });
   const second = collector();
@@ -122,7 +122,7 @@ test('prompt hook does not mark delivered when writing fails', async () => {
   const item = await createItem(root, baseItem({ cwd: '/work/proj' }));
   await answerItem(root, item.id, { verdict: 'approve' });
   const write = () => { throw new Error('pipe closed'); };
-  await runHook('prompt', { root, stdinText: '{"cwd":"/work/proj"}', env: {}, cwd: '/x', write });
+  await runHook('prompt', { root, stdinText: '{"cwd":"/work/proj","session_id":"s1"}', env: {}, cwd: '/x', write });
   assert.equal((await readItem(root, item.id)).status, 'answered');
   assert.match(await fs.readFile(path.join(root, 'hook.log'), 'utf8'), /pipe closed/);
 });
@@ -131,7 +131,7 @@ test('prompt hook prints nothing when there is nothing to deliver', async () => 
   const root = await tmpDir();
   await createItem(root, baseItem({ cwd: '/work/proj' }));
   const out = collector();
-  await runHook('prompt', { root, stdinText: '{"cwd":"/work/proj"}', env: {}, cwd: '/x', write: out.write });
+  await runHook('prompt', { root, stdinText: '{"cwd":"/work/proj","session_id":"s1"}', env: {}, cwd: '/x', write: out.write });
   assert.equal(out.chunks.length, 0);
 });
 
@@ -211,7 +211,7 @@ test('session hook summarises open and delivered-not-done items', async () => {
   await answerItem(root, delivered.id, { verdict: 'reject' });
   await markDelivered(root, [delivered.id]);
   const out = collector();
-  await runHook('session', { root, stdinText: '{"cwd":"/work/proj"}', env: {}, cwd: '/x', write: out.write });
+  await runHook('session', { root, stdinText: '{"cwd":"/work/proj","session_id":"s1"}', env: {}, cwd: '/x', write: out.write });
   const text = out.chunks.join('');
   assert.ok(text.startsWith(STANDING_INSTRUCTION));
   assert.match(text, /3 items outstanding for this folder:/);

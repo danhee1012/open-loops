@@ -157,7 +157,7 @@ test('hook prompt reads stdin, prints the block, and exits 0', async () => {
   const { root, cwd, io, out } = await setup();
   const item = await createItem(root, baseItem({ cwd }));
   await answerItem(root, item.id, { verdict: 'approve', text: 'go' });
-  const withStdin = { ...io, readStdin: async () => JSON.stringify({ cwd, session_id: 'new' }) };
+  const withStdin = { ...io, readStdin: async () => JSON.stringify({ cwd, session_id: 's1' }) };
   assert.equal(await main(['hook', 'prompt'], withStdin), 0);
   assert.ok(out.join('\n').includes(item.id) && out.join('\n').includes('APPROVE'));
   assert.equal((await readItem(root, item.id)).status, 'delivered');

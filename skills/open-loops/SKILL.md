@@ -74,7 +74,7 @@ Act on these, then run: open-loops done k3f9x2 p8w1aa
 
 If `open-loops add` ends with an `Answers:` line, nothing delivers answers at
 the start of a turn: rely on `open-loops wait`, or run `open-loops pending`.
-Offer the user `open-loops setup` once; it adds two hooks to their Claude Code
+Offer the user `open-loops setup` once; it adds three hooks to their Claude Code
 settings. Run it only if they agree.
 
 Treat each line as the user's answer to that item. Act on it, then run
