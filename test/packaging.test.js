@@ -43,10 +43,11 @@ test('manifests parse and agree on name and version', async () => {
 
 test('hook commands point at a file that exists and is executable', async () => {
   const { hooks } = await readJson('hooks/hooks.json');
-  const commands = [...hooks.UserPromptSubmit, ...hooks.SessionStart].flatMap((group) => group.hooks.map((hook) => hook.command));
+  const commands = [...hooks.UserPromptSubmit, ...hooks.SessionStart, ...hooks.SessionEnd].flatMap((group) => group.hooks.map((hook) => hook.command));
   assert.deepEqual(commands, [
     `node "\${CLAUDE_PLUGIN_ROOT}/${SCRIPTS}/bin/open-loops" hook prompt`,
     `node "\${CLAUDE_PLUGIN_ROOT}/${SCRIPTS}/bin/open-loops" hook session`,
+    `node "\${CLAUDE_PLUGIN_ROOT}/${SCRIPTS}/bin/open-loops" hook end`,
   ]);
   for (const file of [`${SCRIPTS}/bin/open-loops`, 'bin/open-loops']) {
     const stats = await fs.stat(path.join(REPO_ROOT, file));

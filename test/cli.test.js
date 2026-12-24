@@ -167,6 +167,7 @@ test('hook with garbage on stdin, or an unknown hook name, exits 0', async () =>
   const { io } = await setup({ stdin: 'not json' });
   assert.equal(await main(['hook', 'prompt'], io), 0);
   assert.equal(await main(['hook', 'session'], io), 0);
+  assert.equal(await main(['hook', 'end'], io), 0);
   assert.equal(await main(['hook', 'whatever'], io), 0);
 });
 
@@ -215,7 +216,7 @@ test('done says so when an answer has not reached Claude yet', async () => {
 const settingsOf = async (root) => JSON.parse(await fs.readFile(path.join(root, 'settings.json'), 'utf8'));
 const hookCommands = (settings, event) => (settings.hooks?.[event] ?? []).flatMap((group) => group.hooks.map((hook) => hook.command));
 
-test('setup adds both hooks to the settings file, keeps what is there, and is safe to repeat', async () => {
+test('setup adds all three hooks to the settings file, keeps what is there, and is safe to repeat', async () => {
   const { root, io, out } = await setup();
   const theirs = { matcher: 'startup', hooks: [{ type: 'command', command: 'echo hi' }] };
   await fs.writeFile(path.join(root, 'settings.json'), JSON.stringify({ model: 'opus', hooks: { SessionStart: [theirs] } }));
@@ -225,6 +226,7 @@ test('setup adds both hooks to the settings file, keeps what is there, and is sa
   assert.equal(settings.model, 'opus');
   assert.deepEqual(hookCommands(settings, 'UserPromptSubmit'), [`node "${BIN_PATH}" hook prompt`]);
   assert.deepEqual(hookCommands(settings, 'SessionStart'), ['echo hi', `node "${BIN_PATH}" hook session`]);
+  assert.deepEqual(hookCommands(settings, 'SessionEnd'), [`node "${BIN_PATH}" hook end`]);
   assert.match(out[0], /new sessions/);
 });
 

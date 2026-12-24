@@ -135,13 +135,72 @@ test('prompt hook prints nothing when there is nothing to deliver', async () => 
   assert.equal(out.chunks.length, 0);
 });
 
-test('after a new session id in the same folder, undelivered answers still arrive', async () => {
+test('after /clear ends a session, the next session in the same folder gets its undelivered answers', async () => {
   const root = await tmpDir();
   const item = await createItem(root, baseItem({ cwd: '/work/proj', sessionId: 'before-clear' }));
   await answerItem(root, item.id, { text: 'yes' });
+  const input = { root, env: {}, cwd: '/x' };
+  await runHook('end', { ...input, stdinText: '{"cwd":"/work/proj","session_id":"before-clear"}', write: () => {} });
   const out = collector();
-  await runHook('prompt', { root, stdinText: '{"cwd":"/work/proj","session_id":"after-clear"}', env: {}, cwd: '/x', write: out.write });
+  await runHook('prompt', { ...input, stdinText: '{"cwd":"/work/proj","session_id":"after-clear"}', write: out.write });
   assert.ok(out.chunks[0].includes(item.id));
+});
+
+test('a typed message does not take answers that belong to another live session', async () => {
+  const root = await tmpDir();
+  const theirs = await createItem(root, baseItem({ cwd: '/work/me/project', sessionId: 'project-session' }));
+  await answerItem(root, theirs.id, { verdict: 'approve' });
+  const input = { root, env: {}, cwd: '/x' };
+  const home = collector();
+  await runHook('prompt', { ...input, stdinText: '{"cwd":"/work/me","session_id":"home-session"}', write: home.write });
+  assert.equal(home.chunks.length, 0);
+  assert.equal((await readItem(root, theirs.id)).status, 'answered');
+  const owner = collector();
+  await runHook('prompt', { ...input, stdinText: '{"cwd":"/work/me/project","session_id":"project-session"}', write: owner.write });
+  assert.ok(owner.chunks[0].includes(theirs.id));
+});
+
+test('a session that ended and was resumed keeps its own answers', async () => {
+  const root = await tmpDir();
+  const item = await createItem(root, baseItem({ cwd: '/work/proj', sessionId: 'resumed' }));
+  await answerItem(root, item.id, { verdict: 'approve' });
+  const input = { root, env: {}, cwd: '/x' };
+  const quiet = { write: () => {} };
+  await runHook('end', { ...input, stdinText: '{"cwd":"/work/proj","session_id":"resumed"}', ...quiet });
+  await runHook('session', { ...input, stdinText: '{"cwd":"/work/proj","session_id":"resumed"}', ...quiet });
+  const other = collector();
+  await runHook('prompt', { ...input, stdinText: '{"cwd":"/work/proj","session_id":"neighbour"}', write: other.write });
+  assert.equal(other.chunks.length, 0);
+});
+
+test('answers for a session not heard from in over a week go to the folder', async () => {
+  const root = await tmpDir();
+  const item = await createItem(root, baseItem({ cwd: '/work/proj', sessionId: 'long-gone' }));
+  await answerItem(root, item.id, { verdict: 'approve' });
+  const eightDays = 8 * 24 * 60 * 60 * 1000;
+  const out = collector();
+  await runHook('prompt', {
+    root, env: {}, cwd: '/x', write: out.write, now: Date.now() + eightDays,
+    stdinText: '{"cwd":"/work/proj","session_id":"newcomer"}',
+  });
+  assert.ok(out.chunks[0].includes(item.id));
+});
+
+test('the session summary leaves out items that belong to another live session', async () => {
+  const root = await tmpDir();
+  const theirs = await createItem(root, baseItem({ cwd: '/work/me/project', sessionId: 'project-session', title: 'Theirs?' }));
+  await answerItem(root, theirs.id, { verdict: 'approve' });
+  await markDelivered(root, [{ id: theirs.id, answeredAt: (await readItem(root, theirs.id)).answer.at }]);
+  const out = collector();
+  await runHook('session', { root, env: {}, cwd: '/x', write: out.write, stdinText: '{"cwd":"/work/me","session_id":"home-session"}' });
+  assert.equal(out.chunks[0], STANDING_INSTRUCTION);
+});
+
+test('a session id that is not a safe file name is never written to disk', async () => {
+  const root = await tmpDir();
+  await runHook('session', { root, env: {}, cwd: '/x', write: () => {}, stdinText: '{"cwd":"/work","session_id":"../escape"}' });
+  assert.deepEqual(await fs.readdir(path.join(root, 'sessions')).catch(() => []), []);
+  assert.equal(await fs.stat(path.join(root, 'escape.json')).catch(() => null), null);
 });
 
 test('session hook summarises open and delivered-not-done items', async () => {

@@ -77,6 +77,22 @@ test('a version mismatch restarts the server', async (t) => {
   assert.notEqual((await readServerInfo(root)).pid, first.pid);
 });
 
+test('a newer server already running is kept, not replaced by an older command', async (t) => {
+  const { root, options } = await setup(t);
+  const first = await ensureServer(root, options);
+  const second = await ensureServer(root, { ...options, version: '0.0.1' });
+  assert.equal(second.started, false);
+  assert.equal((await readServerInfo(root)).pid, first.pid);
+});
+
+test('an older server is replaced by a newer command', async (t) => {
+  const { root, options } = await setup(t);
+  const first = await ensureServer(root, options);
+  const second = await ensureServer(root, { ...options, version: '999.0.0' });
+  assert.equal(second.started, true);
+  assert.notEqual((await readServerInfo(root)).pid, first.pid);
+});
+
 test('a server started from a folder that no longer exists is restarted', async (t) => {
   const { root, options } = await setup(t);
   await ensureServer(root, options);
