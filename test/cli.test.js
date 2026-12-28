@@ -302,3 +302,28 @@ test('status shows the running page and its version', async (t) => {
   assert.match(out.join('\n'), new RegExp(`^Page: http://localhost:\\d+ \\(version ${await readVersion()}\\)`, 'm'));
   assert.ok(root);
 });
+
+test('add tells Claude to start a wait when none is running for its session', async () => {
+  const { io, out } = await setup({ env: { CLAUDE_CODE_SESSION_ID: 'sess-1' } });
+  await main(['add', '--kind', 'confirm', '--title', 'One?'], io);
+  const hint = out.find((line) => line.startsWith('Next: '));
+  assert.ok(hint, out.join('\n'));
+  assert.match(hint, /open-loops wait/);
+  assert.match(hint, /background/);
+});
+
+test('add does not ask for a second wait when one is already running for its session', async (t) => {
+  const { root, io, out } = await setup({ env: { OPEN_LOOPS_NO_SERVER: '', OPEN_LOOPS_PORT: '0', CLAUDE_CODE_SESSION_ID: 'sess-1' } });
+  t.after(() => main(['stop'], io));
+  await main(['open'], io);
+  const { port } = JSON.parse(await fs.readFile(path.join(root, 'server.json'), 'utf8'));
+  const { fetchWait } = await import('../skills/open-loops/scripts/src/daemon.js');
+  fetchWait(port, { id: 'w1', session: 'sess-1' });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  out.length = 0;
+  await main(['add', '--kind', 'confirm', '--title', 'One?'], io);
+  assert.ok(!out.some((line) => line.startsWith('Next: ')), out.join('\n'));
+  out.length = 0;
+  await main(['add', '--kind', 'confirm', '--title', 'Two?'], { ...io, env: { ...io.env, CLAUDE_CODE_SESSION_ID: 'sess-2' } });
+  assert.ok(out.some((line) => line.startsWith('Next: ')), out.join('\n'));
+});

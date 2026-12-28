@@ -270,3 +270,8 @@ test('a waiting session takes only the answers to its own questions, not another
   assert.ok(lines[0].includes(mine.id) && lines[0].includes(nobody.id) && !lines[0].includes(theirs.id));
   assert.equal((await readItem(root, theirs.id)).status, 'answered');
 });
+
+test('the standing instruction tells Claude to wait for the Notify press after adding items', () => {
+  assert.match(STANDING_INSTRUCTION, /open-loops wait/);
+  assert.match(STANDING_INSTRUCTION, /background/);
+});
