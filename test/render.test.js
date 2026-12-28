@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   escapeHtml, renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   sessionKey, groupSessions, itemsForSession, resolveTheme,
-  notifyState, notifyMessage,
+  notifyState, notifyMessage, needsReload, freshQuestions, alertText,
 } from '../skills/open-loops/scripts/web/render.js';
 
 const item = (overrides) => ({
@@ -184,4 +184,28 @@ test('notifyState says whether the sessions that asked are waiting', () => {
   assert.equal(notifyState(items, ['s1']).hint, 'Claude is waiting for 1 of these.');
   assert.match(notifyState(items, []).hint, /^Claude is not waiting/);
   assert.equal(notifyState([{ status: 'open' }], []).hint, 'Answer above first.');
+});
+
+test('needsReload is true only when the server reports a different version than the page loaded', () => {
+  assert.equal(needsReload('0.6.0', '0.7.0'), true);
+  assert.equal(needsReload('0.6.0', '0.6.0'), false);
+  assert.equal(needsReload(null, '0.7.0'), false);
+  assert.equal(needsReload('0.6.0', undefined), false);
+  assert.equal(needsReload('0.6.0', ''), false);
+});
+
+test('freshQuestions lists open items that were not there on the last look', () => {
+  const items = [item({ id: 'aaaaaa' }), item({ id: 'bbbbbb' }), item({ id: 'cccccc', status: 'answered' })];
+  assert.deepEqual(freshQuestions(new Set(['aaaaaa']), items).map((entry) => entry.id), ['bbbbbb']);
+});
+
+test('freshQuestions reports nothing on the first look, so opening the page does not alert', () => {
+  assert.deepEqual(freshQuestions(null, [item({ id: 'aaaaaa' })]), []);
+});
+
+test('alertText names one new question, or counts several and names the first', () => {
+  const one = [item({ title: 'Ship it?', project: 'storefront' })];
+  assert.deepEqual(alertText(one), { title: 'Claude has a question (storefront)', body: 'Ship it?' });
+  const three = [item({ title: 'Ship it?', project: 'storefront' }), item({ title: 'B?' }), item({ title: 'C?' })];
+  assert.deepEqual(alertText(three), { title: 'Claude has 3 questions', body: 'Ship it? and 2 more' });
 });

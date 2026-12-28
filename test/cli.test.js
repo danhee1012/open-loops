@@ -271,3 +271,34 @@ test('add says how answers come back only when delivery is not set up', async ()
   await main(['add', '--kind', 'confirm', '--title', 'Two?'], io);
   assert.ok(!out.some((line) => line.startsWith('Answers:')));
 });
+
+test('status reports the version, that the page is not running, missing delivery, and what is outstanding', async () => {
+  const { root, cwd, io, out } = await setup();
+  await createItem(root, baseItem({ cwd }));
+  const answered = await createItem(root, baseItem({ cwd }));
+  await answerItem(root, answered.id, { verdict: 'approve' });
+  assert.equal(await main(['status'], io), 0);
+  const text = out.join('\n');
+  assert.ok(text.includes(`open-loops ${await readVersion()}`));
+  assert.match(text, /^Page: not running/m);
+  assert.match(text, /^Answers: not delivered by themselves \(run: open-loops setup\)/m);
+  assert.match(text, /^Items: 1 waiting on you, 1 answered and not yet collected/m);
+});
+
+test('status says answers arrive by themselves once setup has added the hooks', async () => {
+  const { io, out } = await setup();
+  await main(['setup'], io);
+  out.length = 0;
+  assert.equal(await main(['status'], io), 0);
+  assert.match(out.join('\n'), /^Answers: delivered by themselves/m);
+});
+
+test('status shows the running page and its version', async (t) => {
+  const { root, io, out } = await setup({ env: { OPEN_LOOPS_NO_SERVER: '', OPEN_LOOPS_PORT: '0' } });
+  t.after(() => main(['stop'], io));
+  assert.equal(await main(['open'], io), 0);
+  out.length = 0;
+  assert.equal(await main(['status'], io), 0);
+  assert.match(out.join('\n'), new RegExp(`^Page: http://localhost:\\d+ \\(version ${await readVersion()}\\)`, 'm'));
+  assert.ok(root);
+});
