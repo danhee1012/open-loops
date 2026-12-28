@@ -1,11 +1,13 @@
 import {
   renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   groupSessions, itemsForSession, resolveTheme, notifyState, notifyMessage,
+  needsReload, freshQuestions, alertText,
 } from './render.js';
 
 const POLL_MS = 2000;
 const KIND_LABELS = { confirm: 'Yes or no', question: 'Choice', feedback: 'Feedback' };
 const THEME_KEY = 'theme';
+const ALERTS_KEY = 'alerts';
 const THEMES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 const FINISHED_LIMIT = 8;
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -26,6 +28,9 @@ const view = {
   confirmingClear: false,
   session: decodeURIComponent(window.location.hash.slice(1)) || null,
   theme: readTheme(),
+  alerts: readAlerts(),
+  loadedVersion: null,
+  seenIds: null,
 };
 
 function readTheme() {
@@ -50,6 +55,40 @@ function setTheme(choice) {
   }
   applyTheme();
   render();
+}
+
+const canAlert = () => 'Notification' in window;
+
+function readAlerts() {
+  try {
+    return window.localStorage.getItem(ALERTS_KEY) === 'on' && canAlert() && Notification.permission === 'granted';
+  } catch {
+    // Storage is blocked in this browser: alerts stay off.
+    return false;
+  }
+}
+
+/** Turning alerts on asks the browser for permission; a refusal leaves them off. */
+async function setAlerts(on) {
+  const granted = on && canAlert() && (await Notification.requestPermission()) === 'granted';
+  view.alerts = granted;
+  view.alertsNotice = on && !granted ? 'The browser did not allow alerts for this page.' : '';
+  try {
+    window.localStorage.setItem(ALERTS_KEY, granted ? 'on' : 'off');
+  } catch {
+    // Storage is blocked: the choice still applies until the page is closed.
+  }
+  render();
+}
+
+/** Shows a desktop alert for questions that arrived while the page was not being looked at. */
+function alertNewQuestions(items) {
+  const fresh = freshQuestions(view.seenIds, items);
+  view.seenIds = new Set(items.map((item) => item.id));
+  if (!view.alerts || fresh.length === 0 || document.visibilityState === 'visible') return;
+  const { title, body } = alertText(fresh);
+  const alert = new Notification(title, { body, tag: 'new-questions' });
+  alert.onclick = () => { window.focus(); alert.close(); };
 }
 
 function selectSession(key) {
@@ -375,6 +414,18 @@ function themeSwitch() {
     })));
 }
 
+function alertSwitch() {
+  if (!canAlert()) return null;
+  return h('div', { class: 'alerts' },
+    h('label', {},
+      h('input', {
+        type: 'checkbox', checked: view.alerts ? '' : null, 'data-key': 'alerts',
+        onchange: (event) => setAlerts(event.target.checked),
+      }),
+      ' Alert me to new questions'),
+    view.alertsNotice ? h('p', { class: 'meta', role: 'status', text: view.alertsNotice }) : null);
+}
+
 function sidebar(name, sessions, openCount) {
   const entry = (session) => sessionButton(session.key, sessionName(session), session.startedAt, session.open);
   const finished = sessions.filter((session) => !session.active).slice(0, FINISHED_LIMIT);
@@ -385,6 +436,7 @@ function sidebar(name, sessions, openCount) {
       sessions.filter((session) => session.active).map(entry),
       finished.length > 0 ? h('p', { class: 'side-label', text: 'Finished' }) : null,
       finished.map(entry)),
+    alertSwitch(),
     themeSwitch());
 }
 
@@ -473,6 +525,13 @@ async function refresh(force = false) {
     view.signature = text;
     view.data = JSON.parse(text);
     view.connected = true;
+    // The server was replaced by another version: load the page that belongs to it.
+    view.loadedVersion = view.loadedVersion ?? view.data.version;
+    if (needsReload(view.loadedVersion, view.data.version)) {
+      window.location.reload();
+      return;
+    }
+    alertNewQuestions(view.data.items);
   } catch {
     if (seq !== view.requestSeq) return;
     changed = changed || view.connected;

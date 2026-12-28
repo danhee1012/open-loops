@@ -195,3 +195,21 @@ export function resolveTheme(choice, systemIsDark) {
   if (choice === 'light' || choice === 'dark') return choice;
   return systemIsDark ? 'dark' : 'light';
 }
+
+/** True when the server is a different version than the one this page was loaded from. */
+export function needsReload(loadedVersion, serverVersion) {
+  return Boolean(loadedVersion) && Boolean(serverVersion) && loadedVersion !== serverVersion;
+}
+
+/** Open items that were not there on the last look. `seenIds` is null on the first look. */
+export function freshQuestions(seenIds, items) {
+  if (!seenIds) return [];
+  return items.filter((item) => item.status === 'open' && !seenIds.has(item.id));
+}
+
+/** The words for a desktop alert about new questions. */
+export function alertText(fresh) {
+  const [first] = fresh;
+  if (fresh.length === 1) return { title: `Claude has a question (${first.project})`, body: first.title };
+  return { title: `Claude has ${fresh.length} questions`, body: `${first.title} and ${fresh.length - 1} more` };
+}

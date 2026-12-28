@@ -9,7 +9,7 @@ those out of the chat and onto one local browser page, next to the files,
 mockups, and diffs you need to judge it. You answer on the page, and your
 answers go back to Claude.
 
-![The tracker page](docs/screenshot.png)
+![Answering Claude's questions on the page, pressing Notify Claude, and Claude receiving the answers](docs/demo.gif)
 
 ## How the loop works
 
@@ -30,8 +30,11 @@ Needs Node.js 18 or newer. Works on macOS and Linux.
 ### As a skill
 
 ```
-npx skills add danhee1012/open-loops
+npx skills add danhee1012/open-loops -g
 ```
+
+`-g` installs it for every project, in `~/.claude/skills/`. Without it the
+skill goes into the current project's `.claude/skills/` folder.
 
 Or copy the `skills/open-loops` folder into `~/.claude/skills/`. The folder is
 complete on its own: the instructions, the program, and the page.
@@ -80,6 +83,7 @@ open-loops wait [--timeout minutes]  block until Notify Claude is pressed, then 
 open-loops open                      start the page if needed and open it
 open-loops serve [--port N]          run the page server in the foreground
 open-loops stop                      stop the background page server
+open-loops status                    what is running, how answers arrive, what is outstanding
 open-loops setup [--remove]          skill install: add or remove the hooks
 ```
 
@@ -90,10 +94,21 @@ Limits that keep items short: titles up to 120 characters, detail up to 600,
 
 ## Which session gets an answer
 
-An answer is delivered to a session started in the item's project folder, in a
-folder above it, or in a folder below it. A session started from your home
-folder therefore receives answers for every project under it. If two sessions
-qualify, the first to take a turn gets the answer.
+The session that asked. Pressing **Notify Claude** wakes it if it is waiting;
+otherwise it gets the answer with your next message there.
+
+Another session takes over an answer only when the one that asked can no
+longer collect it: it ended (for example after `/clear`) or has shown no sign
+of life for a week. Then the answer goes to a session started in the item's
+project folder, in a folder above it, or in a folder below it.
+
+## On the page
+
+- The tab title counts what is waiting on you, for example `(3) Open Loops`.
+- Tick **Alert me to new questions** to get a desktop alert when Claude adds a
+  question while you are looking at something else. The browser asks for
+  permission the first time.
+- When the tool is updated, the open page reloads itself to the new version.
 
 ## Your data
 

@@ -158,6 +158,14 @@ async function healthyInfo(root) {
 
 const describe = (info, started) => ({ pid: info.pid, port: info.port, url: pageUrl(info.port), started });
 
+/** Where the page is being served and by which version, or null when it is not running. */
+export async function runningPage(root) {
+  const info = await healthyInfo(root);
+  if (!info) return null;
+  const status = await fetchStatus(info.port);
+  return { url: pageUrl(info.port), version: status?.version ?? info.version };
+}
+
 /** One command at a time may start the server, so parallel `add` calls share one. */
 async function acquireLock(root) {
   const file = path.join(root, 'server.lock');

@@ -15,7 +15,7 @@ import {
 import { matchesSession } from './match.js';
 import { runHook, deliver } from './hook.js';
 import {
-  ensureServer, stopServer, runServer, removeRecordOnExit, fetchStatus, fetchWait, openBrowser,
+  ensureServer, stopServer, runServer, removeRecordOnExit, fetchStatus, fetchWait, openBrowser, runningPage,
 } from './daemon.js';
 
 const execFileAsync = promisify(execFile);
@@ -39,6 +39,7 @@ const HELP = `Usage:
   ${APP_NAME} open                      start the page if needed and open it
   ${APP_NAME} serve [--port N]          run the page server in the foreground
   ${APP_NAME} stop                      stop the background page server
+  ${APP_NAME} status                    what is running, how answers arrive, what is outstanding
   ${APP_NAME} setup [--remove]          skill install only: have answers delivered by themselves
   ${APP_NAME} hook prompt|session|end   hook entry points (read JSON on stdin)
   ${APP_NAME} --version | --help`;
@@ -286,7 +287,27 @@ async function cmdHook({ root, positionals, io }) {
   return 0;
 }
 
+const plural = (count, noun) => `${count} ${noun}`;
+
+/** One screen that answers "is it working?": version, page, delivery, and what is outstanding. */
+async function cmdStatus({ root, io }) {
+  const version = await readVersion();
+  const page = await runningPage(root);
+  const { items } = await listItems(root);
+  const open = items.filter((item) => item.status === STATUS.OPEN).length;
+  const uncollected = items.filter((item) => item.status === STATUS.ANSWERED).length;
+  const pageLineText = !page
+    ? `not running (start it with: ${APP_NAME} open)`
+    : `${page.url} (version ${page.version}${page.version === version ? '' : `, this command is ${version}`})`;
+  io.out(`${APP_NAME} ${version}`);
+  io.out(`Page: ${pageLineText}`);
+  io.out(`Answers: ${(await answersArrive(io.env)) ? 'delivered by themselves' : `not delivered by themselves (run: ${APP_NAME} setup)`}`);
+  io.out(`Items: ${plural(open, 'waiting on you')}, ${plural(uncollected, 'answered and not yet collected')}`);
+  return 0;
+}
+
 const COMMANDS = Object.freeze({
+  status: cmdStatus,
   add: cmdAdd,
   list: cmdList,
   pending: cmdPending,
