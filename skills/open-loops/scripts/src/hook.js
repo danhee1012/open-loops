@@ -13,6 +13,8 @@ export const STANDING_INSTRUCTION = [
   `${TAG} Active. When you need a confirmation, a decision, or`,
   `feedback from the user, add each one with \`${APP_NAME} add\` (see the`,
   `${APP_NAME} skill) instead of asking in chat, and keep the reply short.`,
+  `After adding items, start \`${APP_NAME} wait\` as a background command and end`,
+  'your turn: it wakes you when the user presses Notify Claude on the page.',
   'A single trivial question may stay in chat. The user can turn this off for',
   'the session by saying so.',
 ].join('\n');

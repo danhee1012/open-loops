@@ -57,6 +57,12 @@ function getJson(port, urlPath, timeoutMs) {
 
 export const fetchStatus = (port) => getJson(port, '/api/status', STATUS_TIMEOUT_MS);
 
+/** The sessions that have a wait running right now. Empty when the server cannot be reached. */
+export async function fetchWaitingSessions(port) {
+  const reply = await getJson(port, '/api/items', STATUS_TIMEOUT_MS);
+  return Array.isArray(reply?.waitingSessions) ? reply.waitingSessions : [];
+}
+
 /** Asks to be told when the person presses Notify. Resolves null when the server cannot be reached in time. */
 export function fetchWait(port, { id, session = '', since }, limitMs = WAIT_TIMEOUT_MS) {
   const query = new URLSearchParams({ id, session, ...(since === undefined ? {} : { since: String(since) }) });

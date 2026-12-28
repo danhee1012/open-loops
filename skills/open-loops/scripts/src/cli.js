@@ -15,7 +15,7 @@ import {
 import { matchesSession } from './match.js';
 import { runHook, deliver } from './hook.js';
 import {
-  ensureServer, stopServer, runServer, removeRecordOnExit, fetchStatus, fetchWait, openBrowser, runningPage,
+  ensureServer, stopServer, runServer, removeRecordOnExit, fetchStatus, fetchWait, fetchWaitingSessions, readServerInfo, openBrowser, runningPage,
 } from './daemon.js';
 import {
   PhoneError, DEFAULT_HOURS, MAX_HOURS, readPhone, phoneLink, requireTunnel, startPhone, stopPhone, runGateway,
@@ -148,8 +148,19 @@ async function cmdAdd(context) {
     throw error;
   }
   io.out(`Page: ${await pageLine(context)}`);
+  if (!(await hasWait(root, io.env))) io.out(WAIT_HINT);
   if (!(await answersArrive(io.env))) io.out(PENDING_HINT);
   return 0;
+}
+
+const WAIT_HINT = `Next: when you have added all your items, start \`${APP_NAME} wait\` as a background command and end your turn. Without it, pressing Notify Claude on the page cannot reach you.`;
+
+/** True when this session already has a wait running, so a second one is not asked for. */
+async function hasWait(root, env) {
+  const sessionId = env.CLAUDE_CODE_SESSION_ID ?? '';
+  const info = env.OPEN_LOOPS_NO_SERVER ? null : await readServerInfo(root);
+  if (!info) return false;
+  return (await fetchWaitingSessions(info.port)).includes(sessionId);
 }
 
 const PENDING_HINT = `Answers: run \`${APP_NAME} pending\` to collect them, or \`${APP_NAME} setup\` once to have them delivered by themselves.`;

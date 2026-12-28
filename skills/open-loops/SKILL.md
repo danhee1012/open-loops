@@ -59,8 +59,10 @@ inside it, pass `--project <name>` so the item is grouped correctly.
 
 ## When answers arrive
 
-After adding items, start `open-loops wait` as a background command (in
-Claude Code: Bash with `run_in_background: true`) and end your turn. The page
+After adding items, always start `open-loops wait` as a background command (in
+Claude Code: Bash with `run_in_background: true`) and end your turn. `add`
+reminds you with a `Next:` line when no wait is running for your session.
+Skipping it leaves the user pressing Notify Claude with nobody listening. The page
 has a **Notify Claude** button; when the user presses it, the command exits
 and prints their answers, which wakes you. Without a wait running, answers
 arrive at the start of your next turn instead. Either way they look like this:
