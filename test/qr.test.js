@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { qrMatrix, qrText } from '../skills/open-loops/scripts/src/qr.js';
 
 const FINDER = [
@@ -58,4 +59,14 @@ test('qrText draws two rows of the code per line with a margin all round', () =>
   assert.equal(lines.length, Math.ceil((21 + 4) / 2));
   assert.ok(lines.every((line) => line.length === 21 + 4));
   assert.ok(lines.every((line) => /^[ \u2580\u2584\u2588]+$/.test(line)));
+});
+
+// These three codes were rendered to images and read back by a real decoder; the hashes pin that output.
+test('qrMatrix still makes the codes that were checked with a real reader', () => {
+  const hash = (text) => crypto.createHash('sha256')
+    .update(qrMatrix(text).map((row) => row.map((cell) => (cell ? 1 : 0)).join('')).join('\n'))
+    .digest('hex').slice(0, 16);
+  assert.equal(hash('hi'), '97314de84ccfecea');
+  assert.equal(hash('https://quiet-stub-demo.trycloudflare.com/?key=kkkkkkkkkkkkkkkkkkkkkk'), 'e14311a52c43edbe');
+  assert.equal(hash('x'.repeat(134)), 'ef6619a67a1805fe');
 });

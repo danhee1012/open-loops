@@ -86,3 +86,4 @@ mark it done.
 
 - `open-loops list` shows this folder's open items; `--all` shows every project.
 - `open-loops open` reopens the page.
+- `open-loops phone` opens the page to the user's phone behind a secret link; run it only when the user asks, and `open-loops phone --off` closes it.

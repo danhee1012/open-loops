@@ -17,14 +17,18 @@ import { runHook, deliver } from './hook.js';
 import {
   ensureServer, stopServer, runServer, removeRecordOnExit, fetchStatus, fetchWait, openBrowser, runningPage,
 } from './daemon.js';
+import {
+  PhoneError, DEFAULT_HOURS, MAX_HOURS, readPhone, phoneLink, requireTunnel, startPhone, stopPhone, runGateway,
+} from './phone.js';
+import { qrText } from './qr.js';
 
 const execFileAsync = promisify(execFile);
 const STDIN_TIMEOUT_MS = 2000;
 const HOOK_KINDS = Object.freeze(['prompt', 'session', 'end']);
 
-const BOOLEAN_FLAGS = ['all', 'json', 'help', 'version', 'remove'];
+const BOOLEAN_FLAGS = ['all', 'json', 'help', 'version', 'remove', 'off'];
 const REPEATED_FLAGS = ['option', 'artifact', 'text-artifact'];
-const VALUE_FLAGS = ['kind', 'title', 'detail', 'project', 'port', 'timeout'];
+const VALUE_FLAGS = ['kind', 'title', 'detail', 'project', 'port', 'timeout', 'hours'];
 const DEFAULT_WAIT_MINUTES = 240;
 const RETRY_MS = 1000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,6 +44,8 @@ const HELP = `Usage:
   ${APP_NAME} serve [--port N]          run the page server in the foreground
   ${APP_NAME} stop                      stop the background page server
   ${APP_NAME} status                    what is running, how answers arrive, what is outstanding
+  ${APP_NAME} phone [--hours N]         open the page to your phone through a tunnel; prints a secret link and a code to scan
+  ${APP_NAME} phone --off               close phone access
   ${APP_NAME} setup [--remove]          skill install only: have answers delivered by themselves
   ${APP_NAME} hook prompt|session|end   hook entry points (read JSON on stdin)
   ${APP_NAME} --version | --help`;
@@ -287,6 +293,50 @@ async function cmdHook({ root, positionals, io }) {
   return 0;
 }
 
+function hoursFrom(flags) {
+  if (flags.hours === undefined) return DEFAULT_HOURS;
+  const hours = Number(flags.hours);
+  if (!(hours > 0 && hours <= MAX_HOURS)) throw new UsageError(`--hours must be more than 0 and at most ${MAX_HOURS}.`);
+  return hours;
+}
+
+const untilText = (info) => new Date(info.expiresAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+
+function codeFor(link) {
+  try {
+    return qrText(link);
+  } catch {
+    return '(The link is too long to draw as a code. Send it to your phone another way.)';
+  }
+}
+
+/** Opens the page to the phone through a tunnel, behind a secret link, or closes it again. */
+async function cmdPhone(context) {
+  const { root, flags, io } = context;
+  if (flags.off) {
+    io.out((await stopPhone(root)) ? 'Phone access is off.' : 'Phone access was not on.');
+    return 0;
+  }
+  let info = await readPhone(root);
+  if (!info) {
+    const hours = hoursFrom(flags);
+    requireTunnel(io.env);
+    await startPage(context);
+    info = await startPhone(root, { binPath: BIN_PATH, env: io.env, hours });
+  }
+  const link = phoneLink(info);
+  io.out(`Phone access is on until ${untilText(info)}. Turn it off with: ${APP_NAME} phone --off`);
+  io.out('Anyone who has this link can read and answer your questions, so keep it to yourself:');
+  io.out(link);
+  io.out(codeFor(link));
+  return 0;
+}
+
+/** The background half of `phone`: checks the key and runs the tunnel until stopped. */
+async function cmdPhoneGateway({ root, flags, io }) {
+  return runGateway(root, { hours: hoursFrom(flags), env: io.env });
+}
+
 const plural = (count, noun) => `${count} ${noun}`;
 
 /** One screen that answers "is it working?": version, page, delivery, and what is outstanding. */
@@ -302,12 +352,16 @@ async function cmdStatus({ root, io }) {
   io.out(`${APP_NAME} ${version}`);
   io.out(`Page: ${pageLineText}`);
   io.out(`Answers: ${(await answersArrive(io.env)) ? 'delivered by themselves' : `not delivered by themselves (run: ${APP_NAME} setup)`}`);
+  const phone = await readPhone(root);
+  io.out(`Phone: ${phone ? `on until ${untilText(phone)} (show the link with: ${APP_NAME} phone)` : 'off'}`);
   io.out(`Items: ${plural(open, 'waiting on you')}, ${plural(uncollected, 'answered and not yet collected')}`);
   return 0;
 }
 
 const COMMANDS = Object.freeze({
   status: cmdStatus,
+  phone: cmdPhone,
+  'phone-gateway': cmdPhoneGateway,
   add: cmdAdd,
   list: cmdList,
   pending: cmdPending,
@@ -377,7 +431,8 @@ export async function main(argv, io = defaultIo()) {
     return await dispatch(argv, io);
   } catch (error) {
     if (isHook) return 0;
-    const expected = error instanceof UsageError || error instanceof ValidationError || error instanceof SettingsError;
+    const expected = error instanceof UsageError || error instanceof ValidationError || error instanceof SettingsError
+      || error instanceof PhoneError;
     io.err(expected ? error.message : `Unexpected error: ${error.message}`);
     return 1;
   }
