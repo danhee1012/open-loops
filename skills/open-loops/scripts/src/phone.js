@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { Resolver } from 'node:dns/promises';
 import fs from 'node:fs/promises';
 import { writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import http from 'node:http';
@@ -137,6 +138,37 @@ export async function readPhone(root) {
     return isValid && isAlive(info.pid) ? info : null;
   } catch {
     return null;
+  }
+}
+
+// Asked directly, so a "no such address" answer cached by this computer does not hide a fresh one.
+const PUBLIC_RESOLVERS = Object.freeze(['1.1.1.1', '8.8.8.8']);
+const LOOKUP_TIMEOUT_MS = 3000;
+export const DEFAULT_PUBLISH_WAIT_MS = 60 * 1000;
+const PUBLISH_POLL_MS = 3000;
+
+/** True when the public name servers know the host. */
+export async function isPublished(host) {
+  const resolver = new Resolver({ timeout: LOOKUP_TIMEOUT_MS, tries: 1 });
+  resolver.setServers(PUBLIC_RESOLVERS);
+  try {
+    return (await resolver.resolve4(host)).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The tunnel program names an address before the tunnel service has published it, and sometimes it never does.
+ * @returns {Promise<boolean>} whether the address appeared within the time allowed
+ */
+export async function waitUntilPublished(info, { lookup = isPublished, timeoutMs = DEFAULT_PUBLISH_WAIT_MS, intervalMs = PUBLISH_POLL_MS } = {}) {
+  const host = new URL(info.url).host;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (await lookup(host)) return true;
+    if (Date.now() + intervalMs > deadline) return false;
+    await sleep(intervalMs);
   }
 }
 

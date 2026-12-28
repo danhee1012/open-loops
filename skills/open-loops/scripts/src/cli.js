@@ -19,6 +19,7 @@ import {
 } from './daemon.js';
 import {
   PhoneError, DEFAULT_HOURS, MAX_HOURS, readPhone, phoneLink, requireTunnel, startPhone, stopPhone, runGateway,
+  isPublished, waitUntilPublished, DEFAULT_PUBLISH_WAIT_MS,
 } from './phone.js';
 import { qrText } from './qr.js';
 
@@ -321,6 +322,13 @@ function codeFor(link) {
   }
 }
 
+const NOT_PUBLISHED = `Warning: the tunnel service has not published this address yet, so the link will not open. It can take a few minutes. If it still fails, turn phone access off and on again: ${APP_NAME} phone --off`;
+
+function publishWaitMs(env) {
+  const seconds = Number(env.OPEN_LOOPS_PHONE_WAIT);
+  return env.OPEN_LOOPS_PHONE_WAIT !== undefined && seconds >= 0 ? seconds * 1000 : DEFAULT_PUBLISH_WAIT_MS;
+}
+
 /** Opens the page to the phone through a tunnel, behind a secret link, or closes it again. */
 async function cmdPhone(context) {
   const { root, flags, io } = context;
@@ -335,11 +343,14 @@ async function cmdPhone(context) {
     await startPage(context);
     info = await startPhone(root, { binPath: BIN_PATH, env: io.env, hours });
   }
+  const lookup = io.lookup ?? isPublished;
+  const isReachable = await waitUntilPublished(info, { lookup, timeoutMs: publishWaitMs(io.env) });
   const link = phoneLink(info);
   io.out(`Phone access is on until ${untilText(info)}. Turn it off with: ${APP_NAME} phone --off`);
   io.out('Anyone who has this link can read and answer your questions, so keep it to yourself:');
   io.out(link);
   io.out(codeFor(link));
+  if (!isReachable) io.out(NOT_PUBLISHED);
   return 0;
 }
 
@@ -349,6 +360,14 @@ async function cmdPhoneGateway({ root, flags, io }) {
 }
 
 const plural = (count, noun) => `${count} ${noun}`;
+
+async function phoneLine(phone, lookup) {
+  if (!phone) return 'off';
+  if (!(await lookup(new URL(phone.url).host))) {
+    return `on until ${untilText(phone)}, but its address is not published, so the link will not open (restart it: ${APP_NAME} phone --off, then ${APP_NAME} phone)`;
+  }
+  return `on until ${untilText(phone)} (show the link with: ${APP_NAME} phone)`;
+}
 
 /** One screen that answers "is it working?": version, page, delivery, and what is outstanding. */
 async function cmdStatus({ root, io }) {
@@ -364,7 +383,7 @@ async function cmdStatus({ root, io }) {
   io.out(`Page: ${pageLineText}`);
   io.out(`Answers: ${(await answersArrive(io.env)) ? 'delivered by themselves' : `not delivered by themselves (run: ${APP_NAME} setup)`}`);
   const phone = await readPhone(root);
-  io.out(`Phone: ${phone ? `on until ${untilText(phone)} (show the link with: ${APP_NAME} phone)` : 'off'}`);
+  io.out(`Phone: ${await phoneLine(phone, io.lookup ?? isPublished)}`);
   io.out(`Items: ${plural(open, 'waiting on you')}, ${plural(uncollected, 'answered and not yet collected')}`);
   return 0;
 }
