@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { tmpDir } from './helpers.js';
-import { createGateway, readPhone } from '../skills/open-loops/scripts/src/phone.js';
+import { createGateway, readPhone, waitUntilPublished } from '../skills/open-loops/scripts/src/phone.js';
 import { main } from '../skills/open-loops/scripts/src/cli.js';
 
 const KEY = 'k'.repeat(22);
@@ -129,6 +129,7 @@ async function cliSetup(t, env = {}) {
     out: (text) => out.push(text),
     err: (text) => err.push(text),
     readStdin: async () => '',
+    lookup: async () => true,
     env: {
       ...process.env, OPEN_LOOPS_HOME: root, CLAUDE_CONFIG_DIR: root, OPEN_LOOPS_NO_OPEN: '1',
       OPEN_LOOPS_PORT: '0', OPEN_LOOPS_TUNNEL: tunnel, ...env,
@@ -204,4 +205,31 @@ test('status says whether phone access is on, without showing the key', async (t
   const text = out.join('\n');
   assert.match(text, /^Phone: on until .+ \(show the link with: open-loops phone\)$/m);
   assert.ok(!text.includes(key));
+});
+
+test('waitUntilPublished keeps asking until the address exists, and gives up after the time allowed', async () => {
+  const info = { url: `https://${PUBLIC_HOST}` };
+  const asked = [];
+  const lookup = async (host) => { asked.push(host); return asked.length >= 3; };
+  assert.equal(await waitUntilPublished(info, { lookup, timeoutMs: 1000, intervalMs: 5 }), true);
+  assert.deepEqual(asked, [PUBLIC_HOST, PUBLIC_HOST, PUBLIC_HOST]);
+  assert.equal(await waitUntilPublished(info, { lookup: async () => false, timeoutMs: 30, intervalMs: 5 }), false);
+});
+
+test('phone warns instead of promising a working link when the address was never published', async (t) => {
+  const { io, out } = await cliSetup(t, { OPEN_LOOPS_PHONE_WAIT: '0.05' });
+  const unpublished = { ...io, lookup: async () => false };
+  assert.equal(await main(['phone'], unpublished), 0);
+  const text = out.join('\n');
+  assert.match(text, /has not published this address/);
+  assert.match(text, /phone --off/);
+  out.length = 0;
+  await main(['status'], unpublished);
+  assert.match(out.join('\n'), /^Phone: on until .+, but its address is not published/m);
+});
+
+test('phone says nothing about publishing when the address is there', async (t) => {
+  const { io, out } = await cliSetup(t);
+  await main(['phone'], io);
+  assert.ok(!out.join('\n').includes('not published'));
 });
