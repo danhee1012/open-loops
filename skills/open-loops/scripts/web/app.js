@@ -206,23 +206,27 @@ function controls(item) {
   });
   if (item.kind === 'confirm') {
     return h('div', { class: 'controls' },
-      replyBox(item, 'Optional note'),
-      h('div', { class: 'buttons' },
-        h('button', { class: 'approve', type: 'button', 'data-key': `${item.id}:approve`, onclick: () => sendAnswer(item, 'approve'), text: 'Approve' }),
-        h('button', { class: 'reject', type: 'button', 'data-key': `${item.id}:reject`, onclick: () => sendAnswer(item, 'reject'), text: 'Reject' }),
-        dismiss,
+      h('div', { class: 'composer' },
+        replyBox(item, 'Optional note'),
+        h('div', { class: 'buttons' },
+          h('button', { class: 'approve', type: 'button', 'data-key': `${item.id}:approve`, onclick: () => sendAnswer(item, 'approve'), text: 'Approve' }),
+          h('button', { class: 'reject', type: 'button', 'data-key': `${item.id}:reject`, onclick: () => sendAnswer(item, 'reject'), text: 'Reject' }),
+          dismiss,
+        ),
       ),
     );
   }
   return h('div', { class: 'controls' },
     item.kind === 'question' ? optionList(item) : null,
-    replyBox(item, item.kind === 'question' ? 'Your answer or a note' : 'Your feedback'),
-    h('div', { class: 'buttons' },
-      h('button', {
-        class: 'approve', type: 'button', 'data-send': item.id, 'data-key': `${item.id}:send`,
-        disabled: !canSend(item), onclick: () => sendAnswer(item), text: 'Send',
-      }),
-      dismiss,
+    h('div', { class: 'composer' },
+      replyBox(item, item.kind === 'question' ? 'Your answer or a note' : 'Your feedback'),
+      h('div', { class: 'buttons' },
+        h('button', {
+          class: 'approve', type: 'button', 'data-send': item.id, 'data-key': `${item.id}:send`,
+          disabled: !canSend(item), onclick: () => sendAnswer(item), text: 'Send',
+        }),
+        dismiss,
+      ),
     ),
   );
 }
@@ -445,14 +449,15 @@ function alertSwitch() {
 
 function sidebar(name, sessions, openCount) {
   const entry = (session) => sessionButton(session.key, sessionName(session), session.startedAt, session.open);
-  const finished = sessions.filter((session) => !session.active).slice(0, FINISHED_LIMIT);
+  const group = (label, list) => (list.length > 0 ? [h('p', { class: 'side-label', text: label }), ...list.map(entry)] : null);
+  const quiet = sessions.filter((session) => session.open === 0);
   return h('aside', { class: 'side' },
-    h('h1', { text: name }),
+    h('h1', {}, h('span', { class: 'ring', 'aria-hidden': 'true' }), name),
     h('nav', { 'aria-label': 'Sessions' },
       sessionButton(null, 'All sessions', null, openCount),
-      sessions.filter((session) => session.active).map(entry),
-      finished.length > 0 ? h('p', { class: 'side-label', text: 'Finished' }) : null,
-      finished.map(entry)),
+      group('Needs you', sessions.filter((session) => session.open > 0)),
+      group('Active', quiet.filter((session) => session.active)),
+      group('Finished', quiet.filter((session) => !session.active).slice(0, FINISHED_LIMIT))),
     alertSwitch(),
     themeSwitch());
 }
