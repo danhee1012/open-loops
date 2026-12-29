@@ -248,12 +248,29 @@ function textPanel(key, item, artifact) {
   return h('pre', { class: 'code', text });
 }
 
+/** Shows one image at full window size, outside #app so a re-render leaves it open. */
+function enlargeImage(url, name) {
+  const dialog = h('dialog', { class: 'zoom', 'aria-label': name, onclick: () => dialog.close(), onclose: () => dialog.remove() },
+    h('img', { src: url, alt: name }),
+    h('button', { class: 'zoom-close', type: 'button', text: 'Close' }),
+  );
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function imagePanel(key, url, name) {
+  return h('button', {
+    class: 'zoom-open', type: 'button', 'data-key': `${key}:zoom`, title: 'Click to enlarge',
+    'aria-label': `Enlarge ${name}`, onclick: () => enlargeImage(url, name),
+  }, h('img', { src: url, alt: name }));
+}
+
 function artifactPanel(item, artifact, index) {
   const key = artifactKey(item, index);
   if (!view.expanded.has(key)) return null;
   const url = artifactUrl(item, artifact);
   let body;
-  if (artifact.type === 'image') body = h('img', { src: url, alt: artifact.name });
+  if (artifact.type === 'image') body = imagePanel(key, url, artifact.name);
   else if (artifact.type === 'html') body = h('iframe', { src: url, sandbox: 'allow-scripts', title: artifact.name });
   else body = textPanel(key, item, artifact);
   return h('div', { class: 'panel' }, h('div', { class: 'panel-name', text: artifact.name }), body);
