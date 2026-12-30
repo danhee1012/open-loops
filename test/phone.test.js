@@ -197,7 +197,7 @@ test('phone explains how to get the tunnel program when it is missing', async (t
 test('status says whether phone access is on, without showing the key', async (t) => {
   const { root, io, out } = await cliSetup(t);
   await main(['status'], io);
-  assert.match(out.join('\n'), /^Phone: off$/m);
+  assert.doesNotMatch(out.join('\n'), /^Phone:/m);
   await main(['phone'], io);
   const { key } = await readPhone(root);
   out.length = 0;
@@ -232,4 +232,10 @@ test('phone says nothing about publishing when the address is there', async (t) 
   const { io, out } = await cliSetup(t);
   await main(['phone'], io);
   assert.ok(!out.join('\n').includes('not published'));
+});
+
+test('the help text does not offer phone access while it is held back from the public version', async (t) => {
+  const { io, out } = await cliSetup(t);
+  await main(['--help'], io);
+  assert.doesNotMatch(out.join('\n'), /phone/i);
 });
