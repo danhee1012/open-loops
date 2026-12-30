@@ -120,6 +120,11 @@ export function answerSummary(item) {
   return shorten(head || text || 'Answered');
 }
 
+/** The reply box contents to restore when an answer is undone. */
+export function draftFromAnswer(item) {
+  return { text: item.answer?.text ?? '', choice: item.answer?.choice ?? '' };
+}
+
 export function displayName(appName) {
   const words = String(appName ?? '').split('-').filter(Boolean);
   if (words.length === 0) return 'Tracker';

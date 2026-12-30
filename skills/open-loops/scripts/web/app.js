@@ -1,7 +1,7 @@
 import {
   renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   groupSessions, itemsForSession, resolveTheme, notifyState, notifyMessage,
-  needsReload, freshQuestions, alertText, sessionState,
+  needsReload, freshQuestions, alertText, sessionState, draftFromAnswer,
 } from './render.js';
 
 const POLL_MS = 2000;
@@ -349,8 +349,17 @@ function summaryRow(item, action) {
 
 const undoButton = (item) => h('button', {
   class: 'quiet', type: 'button', 'data-key': `${item.id}:undo`,
-  onclick: () => act(item, `/api/items/${item.id}/reopen`), text: 'Undo',
+  onclick: () => undoAnswer(item), text: 'Undo',
 });
+
+/** Reopens an item and puts what was written back in its reply box. */
+async function undoAnswer(item) {
+  const draft = draftFromAnswer(item);
+  await act(item, `/api/items/${item.id}/reopen`);
+  if (view.notices.has(item.id)) return;
+  view.drafts.set(item.id, draft);
+  render();
+}
 
 function section(title, items, action) {
   if (items.length === 0) return null;
