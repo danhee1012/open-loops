@@ -87,8 +87,6 @@ open-loops open                      start the page if needed and open it
 open-loops serve [--port N]          run the page server in the foreground
 open-loops stop                      stop the background page server
 open-loops status                    what is running, how answers arrive, what is outstanding
-open-loops phone [--hours N]         open the page to your phone; prints a secret link and a code to scan
-open-loops phone --off               close phone access
 open-loops setup [--remove]          skill install: add or remove the hooks
 ```
 
@@ -135,39 +133,6 @@ project folder, in a folder above it, or in a folder below it.
 - Light and dark themes; it follows your system unless you pick one.
 - When the tool is updated, the open page reloads itself to the new version.
 
-## Answering from your phone
-
-Phone access is off unless you turn it on:
-
-```
-open-loops phone
-```
-
-This prints a secret link and a QR code of it. Scan the code with your phone
-and the page opens there; answers and Notify Claude work as they do on the
-computer. It closes by itself after 12 hours (`--hours N` changes that, up to
-72), or at once with `open-loops phone --off`.
-
-How it works, and what it costs you in privacy:
-
-- It needs the free `cloudflared` program (`brew install cloudflared`); no
-  account. `cloudflared` gives the page a random public address through
-  Cloudflare's network, so while phone access is on, your questions and
-  attached artifacts travel through Cloudflare, encrypted in transit.
-- The public address answers only to someone who has the secret link. The
-  key is random, is swapped for a cookie on first use so it does not stay in
-  the address bar, and is thrown away when phone access closes. Each time you
-  turn it on you get a new address and a new key.
-- Anyone who gets the link can read and answer your questions until you
-  close it, so do not share or post it.
-- The page server itself still listens on this computer only. A separate
-  small gateway checks the key and passes requests on.
-
-Would you rather get a push notification on your phone the moment Claude asks
-something? That needs a hosted relay, which I will only build if people want
-it. If you do, add a thumbs-up to
-[issue #1](https://github.com/danhee1012/open-loops/issues/1).
-
 ## Your data
 
 Everything is stored in `~/.claude/open-loops/` (change it with the
@@ -179,8 +144,7 @@ everything, run `open-loops stop` and delete that folder.
 
 ## Privacy and safety
 
-- Nothing is uploaded, and the tracker makes no network requests of its own,
-  unless you turn on phone access (see above).
+- Nothing is uploaded, and the tracker makes no network requests of its own.
 - The page server listens on this computer only and refuses requests from
   other websites.
 - HTML artifacts are shown in a sandbox that cannot reach the tracker page or
@@ -189,8 +153,8 @@ everything, run `open-loops stop` and delete that folder.
 
 ## Roadmap
 
-- Push notifications on your phone through a hosted relay, if there is
-  interest ([issue #1](https://github.com/danhee1012/open-loops/issues/1)).
+- Answering from your phone, with a push notification when Claude asks
+  something, if there is interest ([issue #1](https://github.com/danhee1012/open-loops/issues/1)).
 - A reminder when Claude asks something in chat that it did not add as an item.
 - Search and filters in History.
 

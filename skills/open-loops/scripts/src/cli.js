@@ -47,8 +47,6 @@ const HELP = `Usage:
   ${APP_NAME} serve [--port N]          run the page server in the foreground
   ${APP_NAME} stop                      stop the background page server
   ${APP_NAME} status                    what is running, how answers arrive, what is outstanding
-  ${APP_NAME} phone [--hours N]         open the page to your phone through a tunnel; prints a secret link and a code to scan
-  ${APP_NAME} phone --off               close phone access
   ${APP_NAME} setup [--remove]          skill install only: have answers delivered by themselves
   ${APP_NAME} hook prompt|session|end   hook entry points (read JSON on stdin)
   ${APP_NAME} --version | --help`;
@@ -394,7 +392,7 @@ async function cmdStatus({ root, io }) {
   io.out(`Page: ${pageLineText}`);
   io.out(`Answers: ${(await answersArrive(io.env)) ? 'delivered by themselves' : `not delivered by themselves (run: ${APP_NAME} setup)`}`);
   const phone = await readPhone(root);
-  io.out(`Phone: ${await phoneLine(phone, io.lookup ?? isPublished)}`);
+  if (phone) io.out(`Phone: ${await phoneLine(phone, io.lookup ?? isPublished)}`);
   io.out(`Items: ${plural(open, 'waiting on you')}, ${plural(uncollected, 'answered and not yet collected')}`);
   return 0;
 }
