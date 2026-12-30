@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   escapeHtml, renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   sessionKey, groupSessions, itemsForSession, resolveTheme,
-  notifyState, notifyMessage, needsReload, freshQuestions, alertText,
+  notifyState, notifyMessage, needsReload, freshQuestions, alertText, sessionState,
 } from '../skills/open-loops/scripts/web/render.js';
 
 const item = (overrides) => ({
@@ -208,4 +208,10 @@ test('alertText names one new question, or counts several and names the first', 
   assert.deepEqual(alertText(one), { title: 'Claude has a question (storefront)', body: 'Ship it?' });
   const three = [item({ title: 'Ship it?', project: 'storefront' }), item({ title: 'B?' }), item({ title: 'C?' })];
   assert.deepEqual(alertText(three), { title: 'Claude has 3 questions', body: 'Ship it? and 2 more' });
+});
+
+test('sessionState tells apart waiting on you, waiting on Claude, and finished', () => {
+  assert.equal(sessionState({ open: 2, waiting: 1 }), 'needs-you');
+  assert.equal(sessionState({ open: 0, waiting: 1 }), 'with-claude');
+  assert.equal(sessionState({ open: 0, waiting: 0 }), 'finished');
 });
