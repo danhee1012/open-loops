@@ -159,6 +159,12 @@ export function groupSessions(items) {
     .sort((a, b) => sessionRank(a) - sessionRank(b) || b.lastAt.localeCompare(a.lastAt));
 }
 
+/** Who a session is waiting on: 'needs-you' (open questions), 'with-claude' (answers Claude has yet to finish with), or 'finished'. */
+export function sessionState(session) {
+  if (session.open > 0) return 'needs-you';
+  return session.waiting > 0 ? 'with-claude' : 'finished';
+}
+
 export function itemsForSession(items, key) {
   return key ? items.filter((item) => sessionKey(item) === key) : items;
 }

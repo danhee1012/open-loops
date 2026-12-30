@@ -1,7 +1,7 @@
 import {
   renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   groupSessions, itemsForSession, resolveTheme, notifyState, notifyMessage,
-  needsReload, freshQuestions, alertText,
+  needsReload, freshQuestions, alertText, sessionState,
 } from './render.js';
 
 const POLL_MS = 2000;
@@ -12,6 +12,12 @@ const THEMES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 const FINISHED_LIMIT = 8;
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const WEB_LINK = /^https?:\/\//i;
+const STATE_RINGS = {
+  'needs-you': ['ring', 'Waiting on you'],
+  'with-claude': ['ring closed claude', 'Waiting on Claude'],
+  finished: ['ring closed', 'Nothing waiting'],
+};
+const WITH_CLAUDE = ['answered', 'delivered'];
 
 // View state that must survive a re-render: half-typed replies, open artifacts, notices.
 const view = {
@@ -333,7 +339,7 @@ function openCard(item) {
 
 function summaryRow(item, action) {
   return h('li', { class: 'row' },
-    h('span', { class: 'ring closed', 'aria-hidden': 'true' }),
+    h('span', { class: WITH_CLAUDE.includes(item.status) ? 'ring closed claude' : 'ring closed', 'aria-hidden': 'true' }),
     h('span', { class: 'row-title' }, item.title, h('span', { class: 'row-project', text: item.project })),
     h('span', { class: 'row-answer', text: answerSummary(item) }),
     action ?? null,
@@ -413,14 +419,15 @@ function banners(data) {
 
 const sessionName = (session) => session.projects.join(', ');
 
-function sessionButton(key, label, sub, count) {
+function sessionButton(key, label, sub, count, state = count > 0 ? 'needs-you' : 'finished') {
   const isSelected = view.session === key;
+  const [ringClass, ringTitle] = STATE_RINGS[state];
   return h('button', {
     class: isSelected ? 'session selected' : 'session', type: 'button',
     'aria-current': isSelected ? 'true' : null, 'data-key': `session:${key ?? 'all'}`,
     onclick: () => selectSession(key),
   },
-  h('span', { class: count > 0 ? 'ring' : 'ring closed', 'aria-hidden': 'true' }),
+  h('span', { class: ringClass, title: ringTitle }),
   h('span', { class: 'session-text' },
     h('span', { class: 'session-name', text: label }),
     sub ? h('span', { class: 'session-sub' }, 'started ', since(sub)) : null),
@@ -448,7 +455,7 @@ function alertSwitch() {
 }
 
 function sidebar(name, sessions, openCount) {
-  const entry = (session) => sessionButton(session.key, sessionName(session), session.startedAt, session.open);
+  const entry = (session) => sessionButton(session.key, sessionName(session), session.startedAt, session.open, sessionState(session));
   const group = (label, list) => (list.length > 0 ? [h('p', { class: 'side-label', text: label }), ...list.map(entry)] : null);
   const quiet = sessions.filter((session) => session.open === 0);
   return h('aside', { class: 'side' },
@@ -456,7 +463,7 @@ function sidebar(name, sessions, openCount) {
     h('nav', { 'aria-label': 'Sessions' },
       sessionButton(null, 'All sessions', null, openCount),
       group('Needs you', sessions.filter((session) => session.open > 0)),
-      group('Active', quiet.filter((session) => session.active)),
+      group('Waiting on Claude', quiet.filter((session) => session.active)),
       group('Finished', quiet.filter((session) => !session.active).slice(0, FINISHED_LIMIT))),
     alertSwitch(),
     themeSwitch());

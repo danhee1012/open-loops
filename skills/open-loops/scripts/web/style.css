@@ -8,6 +8,7 @@
   --muted: #6b675f;
   --line: #e3dfd6;
   --waiting: #d99a00;
+  --claude: #2c8c68;
   --link: #2f55d4;
   --danger: #b3372f;
   --on-ink: #ffffff;
@@ -32,6 +33,7 @@
   --muted: #a39f96;
   --line: #3b3936;
   --waiting: #f2bc3d;
+  --claude: #5cc79b;
   --link: #9db4ff;
   --danger: #f08a80;
   --on-ink: #1f1e1c;
@@ -97,6 +99,7 @@ h1 { display: flex; align-items: center; gap: 9px; font: 600 19px/1.2 var(--seri
   border: 2.5px solid var(--waiting); border-top-color: transparent; transform: rotate(38deg);
 }
 .ring.closed { border-color: var(--muted); opacity: 0.55; }
+.ring.claude { border-color: var(--claude); opacity: 1; }
 .logo { display: block; width: 24px; height: 24px; flex: none; }
 
 /* Main pane: one centered column, like a conversation. */
