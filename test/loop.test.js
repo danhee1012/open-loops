@@ -29,7 +29,7 @@ test('the whole loop: add, answer in the page, deliver by hook, mark done', asyn
   const added = await run(['add', '--kind', 'confirm', '--title', 'Ship it?', '--artifact', 'plan.md']);
   assert.equal(added.code, 0, added.stderr);
   const id = /^Added ([a-z0-9]{6}):/m.exec(added.stdout)[1];
-  const url = /^Page: (http:\/\/localhost:\d+)$/m.exec(added.stdout)[1];
+  const url = /^Page: (http:\/\/localhost:\d+)$/m.exec(added.stdout)[1].replace('localhost', '127.0.0.1');
 
   // 2. The page lists it and can show the artifact.
   const listed = await (await fetch(`${url}/api/items`)).json();
@@ -76,7 +76,7 @@ test('wait: the notify button on the page wakes a waiting command with the answe
   t.after(() => run(['stop']));
   const added = await run(['add', '--kind', 'confirm', '--title', 'Ship it?']);
   const id = /^Added ([a-z0-9]{6}):/m.exec(added.stdout)[1];
-  const url = /^Page: (http:\/\/localhost:\d+)$/m.exec(added.stdout)[1];
+  const url = /^Page: (http:\/\/localhost:\d+)$/m.exec(added.stdout)[1].replace('localhost', '127.0.0.1');
   const post = (urlPath, body) => fetch(`${url}${urlPath}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url }, body: JSON.stringify(body),
   });
