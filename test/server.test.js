@@ -15,6 +15,7 @@ async function start(t, options = {}) {
   await fs.writeFile(path.join(webDir, 'app.js'), 'export {};');
   await fs.writeFile(path.join(webDir, 'render.js'), 'export {};');
   await fs.writeFile(path.join(webDir, 'style.css'), 'body{}');
+  await fs.writeFile(path.join(webDir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   const server = createServer({ root, webDir, version: '9.9.9', ...options });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections?.(); }));
@@ -222,6 +223,7 @@ test('serves the page files and nothing else from the web folder', async (t) => 
   assert.match((await call(port, 'GET', '/app.js')).headers['content-type'], /javascript/);
   assert.equal((await call(port, 'GET', '/render.js')).status, 200);
   assert.match((await call(port, 'GET', '/style.css')).headers['content-type'], /^text\/css/);
+  assert.match((await call(port, 'GET', '/logo.svg')).headers['content-type'], /^image\/svg\+xml/);
   assert.equal((await call(port, 'GET', '/..%2Fsrc%2Fstore.js')).status, 404);
   assert.equal((await call(port, 'GET', '/../src/store.js')).status, 404);
   assert.equal((await call(port, 'GET', '/nope')).status, 404);
