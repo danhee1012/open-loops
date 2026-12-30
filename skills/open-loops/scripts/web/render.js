@@ -224,3 +224,8 @@ export function alertText(fresh) {
   if (fresh.length === 1) return { title: `Claude has a question (${first.project})`, body: first.title };
   return { title: `Claude has ${fresh.length} questions`, body: `${first.title} and ${fresh.length - 1} more` };
 }
+
+/** Questions that stop Claude's work come first; the order is otherwise kept. */
+export function blockingFirst(items) {
+  return [...items.filter((item) => item.blocking), ...items.filter((item) => !item.blocking)];
+}

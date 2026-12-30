@@ -49,6 +49,9 @@ open-loops add --kind confirm --title "Apply this rename?" \
   --text-artifact "rename.diff=$(git diff -- src/config.js)"
 ```
 
+**Blocking.** Add `--blocking` when you cannot go on without the answer. The
+page puts those questions first and marks them. Do not use it for everything.
+
 Artifacts can be file paths, `http(s)` links, or `--text-artifact name=text`.
 Images, HTML, markdown, diffs, and code are shown in the page.
 

@@ -75,10 +75,11 @@ The `open-loops` command is what Claude runs, and you can run it too:
 ```
 open-loops add --kind confirm|question|feedback --title "..." [--detail "..."]
             [--project name] [--option "..."]...
-            [--artifact <path|url>]... [--text-artifact name=text]...
+            [--artifact <path|url>]... [--text-artifact name=text]... [--blocking]
 open-loops list [--all] [--json]     open items for this folder (or every project)
 open-loops pending [--json]          answered items not yet delivered
 open-loops done <id>...              mark items as handled
+open-loops log [--all]               what was asked and answered, as markdown
 open-loops wait [--timeout minutes]  block until Notify Claude is pressed, then print the answers
 open-loops open                      start the page if needed and open it
 open-loops serve [--port N]          run the page server in the foreground
@@ -113,9 +114,19 @@ project folder, in a folder above it, or in a folder below it.
 - The ring in front of a session shows who it is waiting on: an open amber
   ring means you, a green ring means Claude has your answers and is not done
   with them, and grey means nothing is waiting.
+- A question Claude cannot work without is listed first and marked
+  "Claude is stopped on this".
+- With two or more yes-or-no questions open, one button approves them all.
+  Each can still be undone until it is sent off.
+- Cmd or Ctrl + Enter in a reply box sends that answer (Approve for a
+  yes-or-no question). Anywhere else on the page it presses Notify Claude.
 - Click an attached image to see it at full window size.
 - **Undo** on an answer you have not sent off yet reopens the question with
   your note and choice still in place.
+- `open-loops log > decisions.md` keeps a record of what was asked and what
+  you answered. History you cleared on the page is not in it.
+- A new session is told when a question has been open for four hours or
+  more, so Claude can remind you.
 - Light and dark themes; it follows your system unless you pick one.
 - When the tool is updated, the open page reloads itself to the new version.
 

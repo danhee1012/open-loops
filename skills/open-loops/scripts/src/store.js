@@ -98,6 +98,7 @@ export async function createItem(root, input) {
     cwd: input.cwd ?? '',
     sessionId: input.sessionId ?? '',
     ...fields,
+    blocking: input.blocking === true,
     artifacts: input.artifacts ?? [],
     status: STATUS.OPEN,
     answer: null,

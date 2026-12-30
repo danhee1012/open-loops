@@ -1,7 +1,7 @@
 import {
   renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   groupSessions, itemsForSession, resolveTheme, notifyState, notifyMessage,
-  needsReload, freshQuestions, alertText, sessionState, draftFromAnswer,
+  needsReload, freshQuestions, alertText, sessionState, draftFromAnswer, blockingFirst,
 } from './render.js';
 
 const POLL_MS = 2000;
@@ -328,7 +328,9 @@ function openCard(item) {
     h('span', { class: 'ring', 'aria-hidden': 'true' }),
     h('div', { class: 'loop-body' },
       h('h3', { text: item.title }),
-      h('p', { class: 'meta' }, `${KIND_LABELS[item.kind] ?? item.kind}, asked `, since(item.createdAt)),
+      h('p', { class: 'meta' },
+        item.blocking ? h('span', { class: 'blocking', text: 'Claude is stopped on this' }) : null,
+        `${KIND_LABELS[item.kind] ?? item.kind}, asked `, since(item.createdAt)),
       item.detail ? h('div', { class: 'markdown detail', html: renderMarkdown(item.detail) }) : null,
       artifacts(item),
       controls(item),
@@ -489,14 +491,20 @@ function paneHead(current, openCount) {
 }
 
 function openLoops(current, sessions, items) {
-  const open = items.filter((item) => item.status === 'open');
+  const open = blockingFirst(items.filter((item) => item.status === 'open'));
   if (open.length === 0) {
     return [h('p', { class: 'empty', text: 'Claude adds its questions here as it works.' })];
   }
-  if (current) return [h('section', { class: 'loops' }, open.map(openCard))];
-  return sessions.filter((session) => session.open > 0).map((session) => h('section', { class: 'loops' },
+  const confirms = open.filter((item) => item.kind === 'confirm');
+  const approveAll = confirms.length > 1 ? h('button', {
+    class: 'quiet approve-all', type: 'button', 'data-key': 'approve-all',
+    onclick: () => Promise.all(confirms.map((item) => sendAnswer(item, 'approve'))),
+    text: `Approve all ${confirms.length} yes-or-no questions`,
+  }) : null;
+  if (current) return [approveAll, h('section', { class: 'loops' }, open.map(openCard))];
+  return [approveAll, ...sessions.filter((session) => session.open > 0).map((session) => h('section', { class: 'loops' },
     h('h3', { class: 'group-name' }, sessionName(session), h('span', { class: 'meta' }, ' started ', since(session.startedAt))),
-    itemsForSession(open, session.key).map(openCard)));
+    itemsForSession(open, session.key).map(openCard)))];
 }
 
 function build(data) {
@@ -585,6 +593,16 @@ window.addEventListener('pagehide', () => {
   fetch('/api/page/closed', {
     method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: '{}',
   }).catch(() => {});
+});
+
+// Cmd or Ctrl + Enter: in a reply box it sends that answer (Approve for a yes-or-no); elsewhere it presses Notify.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+  const card = event.target.tagName === 'TEXTAREA' ? event.target.closest('.loop') : null;
+  const button = card ? card.querySelector('[data-send], [data-key$=":approve"]') : document.querySelector('[data-key="notify"]');
+  if (!button || button.disabled) return;
+  event.preventDefault();
+  button.click();
 });
 
 darkQuery.addEventListener('change', applyTheme);

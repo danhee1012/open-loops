@@ -13,7 +13,7 @@ import {
   parseArtifactArg, parseTextArtifactArg, snapshotArtifacts, removeArtifacts,
 } from './artifacts.js';
 import { matchesSession } from './match.js';
-import { runHook, deliver } from './hook.js';
+import { runHook, deliver, describeAnswer } from './hook.js';
 import {
   ensureServer, stopServer, runServer, removeRecordOnExit, fetchStatus, fetchWait, fetchWaitingSessions, readServerInfo, openBrowser, runningPage,
 } from './daemon.js';
@@ -27,7 +27,7 @@ const execFileAsync = promisify(execFile);
 const STDIN_TIMEOUT_MS = 2000;
 const HOOK_KINDS = Object.freeze(['prompt', 'session', 'end']);
 
-const BOOLEAN_FLAGS = ['all', 'json', 'help', 'version', 'remove', 'off'];
+const BOOLEAN_FLAGS = ['all', 'json', 'help', 'version', 'remove', 'off', 'blocking'];
 const REPEATED_FLAGS = ['option', 'artifact', 'text-artifact'];
 const VALUE_FLAGS = ['kind', 'title', 'detail', 'project', 'port', 'timeout', 'hours'];
 const DEFAULT_WAIT_MINUTES = 240;
@@ -37,9 +37,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const HELP = `Usage:
   ${APP_NAME} add --kind ${KINDS.join('|')} --title "..." [--detail "..."] [--project name]
               [--option "..."]... [--artifact <path|url>]... [--text-artifact name=text]...
+              [--blocking]                  the work cannot go on without this answer
   ${APP_NAME} list [--all] [--json]     open items for this folder (or every project)
   ${APP_NAME} pending [--json]          answered items not yet delivered
   ${APP_NAME} done <id>...              mark items as handled
+  ${APP_NAME} log [--all]               what was asked and answered, as markdown (history that was cleared is gone)
   ${APP_NAME} wait [--timeout minutes]  block until Notify is pressed on the page, then print the answers
   ${APP_NAME} open                      start the page if needed and open it
   ${APP_NAME} serve [--port N]          run the page server in the foreground
@@ -142,7 +144,7 @@ async function cmdAdd(context) {
   try {
     const location = await resolveProject(io.cwd, flags.project);
     const sessionId = io.env.CLAUDE_CODE_SESSION_ID ?? '';
-    const item = await createItem(root, { ...fields, ...location, id, artifacts, sessionId });
+    const item = await createItem(root, { ...fields, ...location, id, artifacts, sessionId, blocking: flags.blocking });
     io.out(`Added ${item.id}: ${item.title}`);
   } catch (error) {
     await removeArtifacts(root, id);
@@ -225,6 +227,15 @@ async function cmdList(context) {
 
 async function cmdPending(context) {
   printItems(await selectItems(context, (item) => item.status === STATUS.ANSWERED), context.flags, context.io);
+  return 0;
+}
+
+/** The decision record: every answer given so far, one markdown line each. */
+async function cmdLog(context) {
+  const answered = await selectItems(context, (item) => Boolean(item.answer));
+  for (const item of answered) {
+    context.io.out(`- ${item.answer.at.slice(0, 10)} [${item.project}] "${item.title}" → ${describeAnswer(item)}`);
+  }
   return 0;
 }
 
@@ -396,6 +407,7 @@ const COMMANDS = Object.freeze({
   list: cmdList,
   pending: cmdPending,
   done: cmdDone,
+  log: cmdLog,
   wait: cmdWait,
   open: cmdOpen,
   serve: cmdServe,

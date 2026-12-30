@@ -47,7 +47,7 @@ function clean(text) {
     .trim();
 }
 
-function describeAnswer(item) {
+export function describeAnswer(item) {
   if (item.status === STATUS.DISMISSED) return 'DISMISSED (the user chose not to answer)';
   const answer = item.answer ?? {};
   const head = answer.verdict ? answer.verdict.toUpperCase() : clean(answer.choice);
@@ -87,13 +87,22 @@ export function formatPrompt(items) {
   };
 }
 
-export function formatSession(items) {
+const STALE_HOURS = 4;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Words for open questions that have waited long enough that the user may have forgotten them. */
+function staleNote(open, now) {
+  const hours = Math.floor((now - Math.min(...open.map((item) => Date.parse(item.createdAt)))) / HOUR_MS);
+  return hours >= STALE_HOURS ? `, the oldest for ${hours} hours: remind the user` : '';
+}
+
+export function formatSession(items, now = Date.now()) {
   const open = items.filter((item) => item.status === STATUS.OPEN);
   const delivered = items.filter((item) => item.status === STATUS.DELIVERED);
   const total = open.length + delivered.length;
   if (total === 0) return STANDING_INSTRUCTION;
   const lines = [`${TAG} ${total} ${total === 1 ? 'item' : 'items'} outstanding for this folder:`];
-  if (open.length > 0) lines.push(`- ${open.length} waiting on the user (run: ${APP_NAME} open)`);
+  if (open.length > 0) lines.push(`- ${open.length} waiting on the user${staleNote(open, now)} (run: ${APP_NAME} open)`);
   lines.push(...delivered.map((item) => `- delivered, not yet marked done: ${summaryLine(item)}`));
   return `${STANDING_INSTRUCTION}\n\n${lines.join('\n')}`;
 }
@@ -152,7 +161,7 @@ async function runSession(root, session, write, now) {
   } catch (error) {
     await logError(root, error);
   }
-  await write(formatSession(items));
+  await write(formatSession(items, now));
 }
 
 /** Keeps the record of which sessions are alive. A failure here must not stop the hook's real work. */
