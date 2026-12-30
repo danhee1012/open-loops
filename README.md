@@ -1,5 +1,7 @@
 # Open Loops
 
+[![tests](https://github.com/danhee1012/open-loops/actions/workflows/test.yml/badge.svg)](https://github.com/danhee1012/open-loops/actions/workflows/test.yml)
+
 A skill for Claude Code that keeps track of what Claude is waiting on you
 for. Install it as a plain skill or as a plugin.
 
@@ -95,6 +97,13 @@ With the skill install, `open-loops` is `scripts/bin/open-loops` in the skill fo
 Limits that keep items short: titles up to 120 characters, detail up to 600,
 6 options, 8 artifacts of up to 10 MB each, replies up to 2,000 characters.
 
+Two things happen away from the page:
+
+- `open-loops log > decisions.md` keeps a record of what was asked and what
+  you answered. History you cleared on the page is not in it.
+- A new session is told when a question has been open for four hours or
+  more, so Claude can remind you.
+
 ## Which session gets an answer
 
 The session that asked. Pressing **Notify Claude** wakes it if it is waiting;
@@ -123,10 +132,6 @@ project folder, in a folder above it, or in a folder below it.
 - Click an attached image to see it at full window size.
 - **Undo** on an answer you have not sent off yet reopens the question with
   your note and choice still in place.
-- `open-loops log > decisions.md` keeps a record of what was asked and what
-  you answered. History you cleared on the page is not in it.
-- A new session is told when a question has been open for four hours or
-  more, so Claude can remind you.
 - Light and dark themes; it follows your system unless you pick one.
 - When the tool is updated, the open page reloads itself to the new version.
 
@@ -195,6 +200,9 @@ everything, run `open-loops stop` and delete that folder.
 npm test          # all tests, no dependencies to install
 npm run coverage  # the same with a coverage report
 ```
+
+Every push and pull request runs the tests on macOS and Linux with Node 18
+and 22.
 
 ## License
 

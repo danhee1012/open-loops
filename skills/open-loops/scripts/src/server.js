@@ -237,7 +237,8 @@ function buildRoutes({ root, webDir, version, waitHoldMs = WAIT_HOLD_MS }) {
       handle: async (req, res) => {
         const query = new URL(req.url, 'http://localhost').searchParams;
         const id = query.get('id') || 'unnamed';
-        const since = query.has('since') ? Number(query.get('since')) : waitRoom.seq();
+        const asked = query.has('since') ? Number(query.get('since')) : NaN;
+        const since = Number.isFinite(asked) ? asked : waitRoom.seq();
         const session = query.get('session') || '';
         waitRoom.touch(id, session);
         const notified = since !== waitRoom.seq() || await waitRoom.hold(id, session, res);
