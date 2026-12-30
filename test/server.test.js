@@ -283,6 +283,15 @@ test('a wait that missed a notification is answered at once', async (t) => {
   assert.deepEqual((await call(port, 'GET', '/api/wait?id=aaa&since=0')).json(), { seq: 1, notified: true });
 });
 
+test('a wait with a since that is not a number is held like one without it', async (t) => {
+  const { port } = await start(t);
+  const waiting = call(port, 'GET', '/api/wait?id=aaa&since=abc');
+  await pause(60);
+  assert.equal((await call(port, 'GET', '/api/items')).json().listening, true);
+  await call(port, 'POST', '/api/notify', { body: {} });
+  assert.deepEqual((await waiting).json(), { seq: 1, notified: true });
+});
+
 test('notifying with nobody waiting reports no listeners', async (t) => {
   const { port } = await start(t);
   assert.equal((await call(port, 'GET', '/api/items')).json().listening, false);
