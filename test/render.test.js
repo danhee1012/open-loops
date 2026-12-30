@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   escapeHtml, renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   sessionKey, groupSessions, itemsForSession, resolveTheme,
-  notifyState, notifyMessage, needsReload, freshQuestions, alertText, sessionState,
+  notifyState, notifyMessage, needsReload, freshQuestions, alertText, sessionState, draftFromAnswer,
 } from '../skills/open-loops/scripts/web/render.js';
 
 const item = (overrides) => ({
@@ -214,4 +214,16 @@ test('sessionState tells apart waiting on you, waiting on Claude, and finished',
   assert.equal(sessionState({ open: 2, waiting: 1 }), 'needs-you');
   assert.equal(sessionState({ open: 0, waiting: 1 }), 'with-claude');
   assert.equal(sessionState({ open: 0, waiting: 0 }), 'finished');
+});
+
+test('draftFromAnswer brings back the comment and the choice of an answer being undone', () => {
+  assert.deepEqual(
+    draftFromAnswer(item({ status: 'answered', answer: { verdict: 'approve', text: 'make tabs wider' } })),
+    { text: 'make tabs wider', choice: '' },
+  );
+  assert.deepEqual(
+    draftFromAnswer(item({ status: 'answered', answer: { choice: 'Clerk', text: '' } })),
+    { text: '', choice: 'Clerk' },
+  );
+  assert.deepEqual(draftFromAnswer(item({ status: 'dismissed', answer: null })), { text: '', choice: '' });
 });
