@@ -327,3 +327,19 @@ test('add does not ask for a second wait when one is already running for its ses
   await main(['add', '--kind', 'confirm', '--title', 'Two?'], { ...io, env: { ...io.env, CLAUDE_CODE_SESSION_ID: 'sess-2' } });
   assert.ok(out.some((line) => line.startsWith('Next: ')), out.join('\n'));
 });
+
+test('add --blocking stores the item as blocking', async () => {
+  const { root, io } = await setup();
+  assert.equal(await main(['add', '--kind', 'confirm', '--title', 'Drop the table?', '--blocking'], io), 0);
+  const { items } = await listItems(root);
+  assert.equal(items[0].blocking, true);
+});
+
+test('log prints each answered item of this folder as a markdown line', async () => {
+  const { root, cwd, io, out } = await setup();
+  const asked = await createItem(root, baseItem({ cwd, sessionId: '' }));
+  await createItem(root, baseItem({ cwd, sessionId: '', title: 'Still open?' }));
+  const answered = await answerItem(root, asked.id, { verdict: 'approve', text: 'go' });
+  assert.equal(await main(['log'], io), 0);
+  assert.deepEqual(out, [`- ${answered.answer.at.slice(0, 10)} [demo] "Ship it?" → APPROVE — note: "go"`]);
+});

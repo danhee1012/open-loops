@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   escapeHtml, renderMarkdown, renderDiff, groupItems, timeAgo, answerSummary, displayName,
   sessionKey, groupSessions, itemsForSession, resolveTheme,
-  notifyState, notifyMessage, needsReload, freshQuestions, alertText, sessionState, draftFromAnswer,
+  notifyState, notifyMessage, needsReload, freshQuestions, alertText, sessionState, draftFromAnswer, blockingFirst,
 } from '../skills/open-loops/scripts/web/render.js';
 
 const item = (overrides) => ({
@@ -226,4 +226,9 @@ test('draftFromAnswer brings back the comment and the choice of an answer being 
     { text: '', choice: 'Clerk' },
   );
   assert.deepEqual(draftFromAnswer(item({ status: 'dismissed', answer: null })), { text: '', choice: '' });
+});
+
+test('blockingFirst moves blocking items to the front and keeps the order otherwise', () => {
+  const list = [item({ id: 'a' }), item({ id: 'b', blocking: true }), item({ id: 'c' }), item({ id: 'd', blocking: true })];
+  assert.deepEqual(blockingFirst(list).map((entry) => entry.id), ['b', 'd', 'a', 'c']);
 });

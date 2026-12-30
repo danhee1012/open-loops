@@ -275,3 +275,11 @@ test('the standing instruction tells Claude to wait for the Notify press after a
   assert.match(STANDING_INSTRUCTION, /open-loops wait/);
   assert.match(STANDING_INSTRUCTION, /background/);
 });
+
+test('formatSession says how long the oldest open question has waited once it is stale', () => {
+  const now = Date.parse('2026-01-01T10:00:00.000Z');
+  const open = (createdAt) => stored({ status: 'open', answer: null, createdAt });
+  const stale = formatSession([open('2026-01-01T03:00:00.000Z'), open('2026-01-01T09:30:00.000Z')], now);
+  assert.ok(stale.includes('2 waiting on the user, the oldest for 7 hours: remind the user'));
+  assert.ok(!formatSession([open('2026-01-01T09:30:00.000Z')], now).includes('oldest'));
+});
