@@ -17,8 +17,8 @@
   --del-bg: #f8dfdb;
   --code-bg: #f0ede6;
   --shadow: 0 1px 2px rgb(40 30 10 / 0.04), 0 6px 20px rgb(40 30 10 / 0.06);
-  --serif: "Iowan Old Style", Charter, "Palatino Linotype", "Book Antiqua", Georgia, serif;
-  --sans: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
+  --sans: system-ui, -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
@@ -65,7 +65,7 @@ body {
   display: flex; flex-direction: column; gap: 18px;
   padding: 22px 10px 14px; background: var(--side); border-right: 1px solid var(--line);
 }
-h1 { display: flex; align-items: center; gap: 9px; font: 600 18px/1.2 var(--serif); margin: 0 10px; letter-spacing: -0.01em; }
+h1 { display: flex; align-items: center; gap: 9px; font: 600 19px/1.2 var(--serif); margin: 0 10px; letter-spacing: -0.01em; }
 .side nav { display: grid; gap: 1px; align-content: start; flex: 1; }
 .side-label { margin: 18px 10px 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
 
@@ -90,14 +90,14 @@ h1 { display: flex; align-items: center; gap: 9px; font: 600 18px/1.2 var(--seri
 .theme button { border: 0; border-radius: 8px; background: none; padding: 4px 0; font-size: 13px; color: var(--muted); }
 .theme button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.1); }
 
-/* The mark: an open ring is a question still waiting; a closed one has been answered. */
+/* The mark: an open ring is a question still waiting; a closed one has been answered.
+   Drawn with borders, which stay sharp at this size on any screen. */
 .ring {
   width: 14px; height: 14px; border-radius: 50%; flex: none;
-  background: conic-gradient(from 35deg, var(--waiting) 0 76%, transparent 0);
-  -webkit-mask: radial-gradient(circle, transparent 4.2px, #000 4.8px);
-  mask: radial-gradient(circle, transparent 4.2px, #000 4.8px);
+  border: 2.5px solid var(--waiting); border-top-color: transparent; transform: rotate(38deg);
 }
-.ring.closed { background: var(--muted); opacity: 0.55; }
+.ring.closed { border-color: var(--muted); opacity: 0.55; }
+.logo { display: block; width: 24px; height: 24px; flex: none; }
 
 /* Main pane: one centered column, like a conversation. */
 .pane { width: 100%; max-width: 800px; min-width: 0; margin: 0 auto; padding: 44px 32px 40px; display: flex; flex-direction: column; }

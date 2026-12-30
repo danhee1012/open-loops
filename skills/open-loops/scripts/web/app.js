@@ -452,7 +452,7 @@ function sidebar(name, sessions, openCount) {
   const group = (label, list) => (list.length > 0 ? [h('p', { class: 'side-label', text: label }), ...list.map(entry)] : null);
   const quiet = sessions.filter((session) => session.open === 0);
   return h('aside', { class: 'side' },
-    h('h1', {}, h('span', { class: 'ring', 'aria-hidden': 'true' }), name),
+    h('h1', {}, h('img', { class: 'logo', src: '/logo.svg', alt: '', width: '24', height: '24' }), name),
     h('nav', { 'aria-label': 'Sessions' },
       sessionButton(null, 'All sessions', null, openCount),
       group('Needs you', sessions.filter((session) => session.open > 0)),

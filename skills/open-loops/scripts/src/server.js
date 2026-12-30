@@ -28,6 +28,7 @@ const STATIC_FILES = Object.freeze({
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/render.js': ['render.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/logo.svg': ['logo.svg', 'image/svg+xml'],
 });
 
 const IMAGE_TYPES = Object.freeze({
