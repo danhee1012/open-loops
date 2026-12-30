@@ -110,6 +110,13 @@ project folder, in a folder above it, or in a folder below it.
 - Tick **Alert me to new questions** to get a desktop alert when Claude adds a
   question while you are looking at something else. The browser asks for
   permission the first time.
+- The ring in front of a session shows who it is waiting on: an open amber
+  ring means you, a green ring means Claude has your answers and is not done
+  with them, and grey means nothing is waiting.
+- Click an attached image to see it at full window size.
+- **Undo** on an answer you have not sent off yet reopens the question with
+  your note and choice still in place.
+- Light and dark themes; it follows your system unless you pick one.
 - When the tool is updated, the open page reloads itself to the new version.
 
 ## Answering from your phone
@@ -140,6 +147,11 @@ How it works, and what it costs you in privacy:
 - The page server itself still listens on this computer only. A separate
   small gateway checks the key and passes requests on.
 
+Would you rather get a push notification on your phone the moment Claude asks
+something? That needs a hosted relay, which I will only build if people want
+it. If you do, add a thumbs-up to
+[issue #1](https://github.com/danhee1012/open-loops/issues/1).
+
 ## Your data
 
 Everything is stored in `~/.claude/open-loops/` (change it with the
@@ -161,6 +173,8 @@ everything, run `open-loops stop` and delete that folder.
 
 ## Roadmap
 
+- Push notifications on your phone through a hosted relay, if there is
+  interest ([issue #1](https://github.com/danhee1012/open-loops/issues/1)).
 - A reminder when Claude asks something in chat that it did not add as an item.
 - Search and filters in History.
 
