@@ -11,13 +11,14 @@ those out of the chat and onto one local browser page, next to the files,
 mockups, and diffs you need to judge it. You answer on the page, and your
 answers go back to Claude.
 
-![Answering Claude's questions on the page, pressing Notify Claude, and Claude receiving the answers](docs/demo.gif)
+![Answering Claude's questions on the page, approving two at once, pressing Notify Claude, and Claude receiving the answers](docs/demo.gif)
 
 ## How the loop works
 
 1. When Claude needs something from you, it adds one short item per decision,
    with the reference material attached.
-2. A page on `localhost` lists every open item, grouped by project.
+2. A page on `localhost` lists every open item, grouped by the session that
+   asked.
 3. You answer on the page: Approve, Reject, pick an option, or type a reply.
 4. Press **Notify Claude** at the bottom of the page. If Claude is waiting
    (it runs `open-loops wait` in the background after asking), it wakes up
