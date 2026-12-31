@@ -343,3 +343,9 @@ test('log prints each answered item of this folder as a markdown line', async ()
   assert.equal(await main(['log'], io), 0);
   assert.deepEqual(out, [`- ${answered.answer.at.slice(0, 10)} [demo] "Ship it?" → APPROVE — note: "go"`]);
 });
+
+test('phone is not a command in the public version', async () => {
+  const { io, err } = await setup();
+  assert.equal(await main(['phone'], io), 1);
+  assert.match(err.join('\n'), /Unknown command: phone/);
+});
