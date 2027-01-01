@@ -49,10 +49,8 @@ test('hook commands point at a file that exists and is executable', async () => 
     `node "\${CLAUDE_PLUGIN_ROOT}/${SCRIPTS}/bin/open-loops" hook session`,
     `node "\${CLAUDE_PLUGIN_ROOT}/${SCRIPTS}/bin/open-loops" hook end`,
   ]);
-  for (const file of [`${SCRIPTS}/bin/open-loops`, 'bin/open-loops']) {
-    const stats = await fs.stat(path.join(REPO_ROOT, file));
-    assert.ok(stats.mode & 0o111, `${file} must be executable`);
-  }
+  const stats = await fs.stat(path.join(REPO_ROOT, SCRIPTS, 'bin/open-loops'));
+  assert.ok(stats.mode & 0o111, 'the program must be executable');
 });
 
 test('the session hook matcher lists all five start kinds', async () => {
@@ -78,9 +76,19 @@ test('the skill folder works on its own, copied anywhere', async () => {
   assert.match(run('add', '--kind', 'confirm', '--title', 'Ship it?'), /^Added [a-z0-9]{6}: Ship it\?/);
 });
 
-test('the plugin command on the path runs the same program', async () => {
-  const out = execFileSync(path.join(REPO_ROOT, 'bin', APP_NAME), ['--version'], { encoding: 'utf8' });
-  assert.equal(out.trim(), (await readJson('package.json')).version);
+test('the plugin has no top-level bin folder, which claude.ai refuses, and names the program by path', async () => {
+  await assert.rejects(fs.stat(path.join(REPO_ROOT, 'bin')), { code: 'ENOENT' });
+  const program = `${SCRIPTS}/bin/${APP_NAME}`;
+  assert.equal((await readJson('package.json')).bin[APP_NAME], program);
+  assert.ok((await readText('commands/open.md')).includes(`node "\${CLAUDE_PLUGIN_ROOT}/${program}" open`));
+});
+
+test('the plugin icon is a square PNG the directory accepts', async () => {
+  const icon = await fs.readFile(path.join(REPO_ROOT, '.claude-plugin/icon.png'));
+  const [width, height] = [icon.readUInt32BE(16), icon.readUInt32BE(20)];
+  assert.equal(icon.toString('latin1', 1, 4), 'PNG');
+  assert.equal(width, height);
+  assert.ok(width >= 512 && width <= 2048);
 });
 
 test('the main skill stays short and shows every kind of item', async () => {
