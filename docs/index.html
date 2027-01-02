@@ -140,12 +140,19 @@ footer { margin-top: 96px; padding: 24px 0 48px; border-top: 1px solid var(--lin
   const status = document.getElementById('status');
   const buttons = [...document.querySelectorAll('.command button')];
   const copied = new Set();
+  async function copy(element) {
+    try {
+      await navigator.clipboard.writeText(element.textContent);
+      return true;
+    } catch { // Missing without HTTPS, or refused: select the text and use the older way.
+      getSelection().selectAllChildren(element);
+      return document.execCommand('copy');
+    }
+  }
   for (const button of buttons) {
     button.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(button.previousElementSibling.textContent);
-      } catch {
-        status.textContent = 'Your browser blocked copying. Select the command and copy it yourself.';
+      if (!await copy(button.previousElementSibling)) {
+        status.textContent = 'Your browser blocked copying. The command is selected, so copy it yourself.';
         return;
       }
       copied.add(button);
