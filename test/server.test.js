@@ -14,6 +14,7 @@ async function start(t, options = {}) {
   await fs.writeFile(path.join(webDir, 'index.html'), '<!doctype html><title>page</title>');
   await fs.writeFile(path.join(webDir, 'app.js'), 'export {};');
   await fs.writeFile(path.join(webDir, 'render.js'), 'export {};');
+  await fs.writeFile(path.join(webDir, 'patch.js'), 'export {};');
   await fs.writeFile(path.join(webDir, 'style.css'), 'body{}');
   await fs.writeFile(path.join(webDir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   const server = createServer({ root, webDir, version: '9.9.9', ...options });
@@ -222,6 +223,7 @@ test('serves the page files and nothing else from the web folder', async (t) => 
   assert.equal((await call(port, 'GET', '/api/items')).headers['x-frame-options'], 'DENY');
   assert.match((await call(port, 'GET', '/app.js')).headers['content-type'], /javascript/);
   assert.equal((await call(port, 'GET', '/render.js')).status, 200);
+  assert.equal((await call(port, 'GET', '/patch.js')).status, 200);
   assert.match((await call(port, 'GET', '/style.css')).headers['content-type'], /^text\/css/);
   assert.match((await call(port, 'GET', '/logo.svg')).headers['content-type'], /^image\/svg\+xml/);
   assert.equal((await call(port, 'GET', '/..%2Fsrc%2Fstore.js')).status, 404);
@@ -307,6 +309,17 @@ test('notify is refused from another origin', async (t) => {
   const { port } = await start(t);
   const res = await call(port, 'POST', '/api/notify', { headers: { Origin: 'http://evil.example' }, body: {} });
   assert.equal(res.status, 403);
+});
+
+test('the waiting sessions are listed in one order, whichever asked first', async (t) => {
+  const { port } = await start(t);
+  const held = [call(port, 'GET', '/api/wait?id=bbb&session=s2')];
+  await pause(40);
+  held.push(call(port, 'GET', '/api/wait?id=aaa&session=s1'));
+  await pause(40);
+  assert.deepEqual((await call(port, 'GET', '/api/items')).json().waitingSessions, ['s1', 's2']);
+  await call(port, 'POST', '/api/notify', { body: {} });
+  await Promise.all(held);
 });
 
 test('notify says how many of the ready answers have their own session waiting', async (t) => {
