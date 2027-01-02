@@ -122,9 +122,10 @@ project folder, in a folder above it, or in a folder below it.
 - Tick **Alert me to new questions** to get a desktop alert when Claude adds a
   question while you are looking at something else. The browser asks for
   permission the first time.
-- The ring in front of a session shows who it is waiting on: an open amber
-  ring means you, a green ring means Claude has your answers and is not done
-  with them, and grey means nothing is waiting.
+- The mark in front of a session shows who it is waiting on: an open amber
+  ring with a pulsing dot means you, a green arc going round means Claude has
+  your answers and is not done with them, and a grey tick means nothing is
+  waiting. They hold still if your system is set to reduce motion.
 - A question Claude cannot work without is listed first and marked
   "Claude is stopped on this".
 - With two or more yes-or-no questions open, one button approves them all.

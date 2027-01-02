@@ -12,6 +12,9 @@ const THEMES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 const FINISHED_LIMIT = 8;
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const WEB_LINK = /^https?:\/\//i;
+// The ring of logo.svg, drawn in the page so that style.css can move it.
+const LOGO = '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="22"/></svg>';
+
 const STATE_RINGS = {
   'needs-you': ['ring', 'Waiting on you'],
   'with-claude': ['ring closed claude', 'Waiting on Claude'],
@@ -470,7 +473,7 @@ function sidebar(name, sessions, openCount) {
   const group = (label, list) => (list.length > 0 ? [h('p', { class: 'side-label', text: label }), ...list.map(entry)] : null);
   const quiet = sessions.filter((session) => session.open === 0);
   return h('aside', { class: 'side' },
-    h('h1', {}, h('img', { class: 'logo', src: '/logo.svg', alt: '', width: '24', height: '24' }), name),
+    h('h1', {}, h('span', { class: 'logo', 'aria-hidden': 'true', html: LOGO }), name),
     h('nav', { 'aria-label': 'Sessions' },
       sessionButton(null, 'All sessions', null, openCount),
       group('Needs you', sessions.filter((session) => session.open > 0)),
@@ -547,6 +550,8 @@ function render() {
   if (!view.data) return;
   const focus = captureFocus();
   document.getElementById('app').replaceChildren(...build(view.data).filter(Boolean));
+  // One shared start time, so a redraw does not make the session marks jump back to their first frame.
+  for (const mark of document.getAnimations()) if (mark.animationName?.startsWith('mark-')) mark.startTime = 0;
   restoreFocus(focus);
 }
 

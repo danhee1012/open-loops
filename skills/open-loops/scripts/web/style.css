@@ -100,7 +100,47 @@ h1 { display: flex; align-items: center; gap: 9px; font: 600 19px/1.2 var(--seri
 }
 .ring.closed { border-color: var(--muted); opacity: 0.55; }
 .ring.claude { border-color: var(--claude); opacity: 1; }
+
+/* A session's mark tells its state by shape and motion, not only by colour:
+   you (a dot in an open ring), Claude (an arc on a track), finished (a tick). */
+.session .ring { width: 18px; height: 18px; position: relative; }
+.session .ring::after { content: ""; position: absolute; }
+.session .ring:not(.closed)::after { inset: 4px; border-radius: 50%; background: var(--waiting); }
+.session .ring.closed { transform: none; }
+.session .ring.closed:not(.claude)::after {
+  left: 4.5px; top: 1.5px; width: 4px; height: 7px; transform: rotate(45deg);
+  border: solid var(--muted); border-width: 0 2px 2px 0;
+}
+.session .ring.claude { border-color: color-mix(in srgb, var(--claude) 28%, transparent); border-top-color: var(--claude); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .session .ring:not(.closed) { animation: mark-nudge 3.6s ease-in-out infinite; }
+  .session .ring:not(.closed)::after { animation: mark-pulse 1.8s ease-in-out infinite; }
+  .session .ring.claude { animation: mark-turn 1.8s linear infinite; }
+}
+@keyframes mark-nudge {
+  0%, 64%, 100% { transform: rotate(38deg); }
+  72% { transform: rotate(72deg); }
+  82% { transform: rotate(14deg); }
+  91% { transform: rotate(48deg); }
+}
+@keyframes mark-pulse { 50% { transform: scale(0.45); } }
+@keyframes mark-turn { to { transform: rotate(360deg); } }
 .logo { display: block; width: 24px; height: 24px; flex: none; }
+.logo svg { display: block; }
+.logo circle {
+  fill: none; stroke: #e2a312; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 100 38.23;
+  transform: rotate(-52deg); transform-origin: 32px 32px;
+}
+/* The logo closes its loop, holds, and opens again. */
+@media (prefers-reduced-motion: no-preference) {
+  .logo circle { animation: mark-logo 7s ease-in-out infinite; }
+}
+@keyframes mark-logo {
+  0%, 45% { stroke-dasharray: 100 38.23; transform: rotate(-52deg); }
+  62%, 74% { stroke-dasharray: 138.23 0; transform: rotate(128deg); }
+  92%, 100% { stroke-dasharray: 100 38.23; transform: rotate(308deg); }
+}
 
 /* Main pane: one centered column, like a conversation. */
 .pane { width: 100%; max-width: 800px; min-width: 0; margin: 0 auto; padding: 44px 32px 40px; display: flex; flex-direction: column; }
