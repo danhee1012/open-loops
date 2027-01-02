@@ -13,8 +13,8 @@ the start of your next turn. Items live on disk, so `/clear` does not lose them.
 
 `open-loops` is the program in this skill's folder:
 `node "${CLAUDE_SKILL_DIR}/scripts/bin/open-loops"` (that is, `scripts/bin/open-loops`
-next to this file; needs Node.js 18+). When the plugin is installed, plain
-`open-loops` is already on the path. Every example below uses the short form.
+next to this file; needs Node.js 18+). It is not on the path: every example
+below uses the short form, so put the full command in its place.
 
 ## Rules
 

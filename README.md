@@ -91,7 +91,10 @@ open-loops status                    what is running, how answers arrive, what i
 open-loops setup [--remove]          skill install: add or remove the hooks
 ```
 
-With the skill install, `open-loops` is `scripts/bin/open-loops` in the skill folder.
+`open-loops` here is short for `node <skill folder>/scripts/bin/open-loops`; it
+is not added to your path. With the skill install the folder is
+`~/.claude/skills/open-loops`. With the plugin, ask Claude to run it, or use
+`/open-loops:open` for the page.
 
 Limits that keep items short: titles up to 120 characters, detail up to 600,
 6 options, 8 artifacts of up to 10 MB each, replies up to 2,000 characters.
@@ -134,6 +137,36 @@ project folder, in a folder above it, or in a folder below it.
 - Light and dark themes; it follows your system unless you pick one.
 - When the tool is updated, the open page reloads itself to the new version.
 
+## Try it
+
+Ask Claude something that needs your say, for example:
+
+- "Plan the new settings page, and put every decision you need from me on the
+  tracker."
+- "Draft three taglines and let me pick one on the tracker page."
+- "Show me the diff for this rename and ask me to approve it on the page."
+
+## What runs, and when
+
+The plugin, or `open-loops setup` with the skill install, adds three hooks.
+Each runs the program in this repository with Node and nothing else:
+
+- **When a session starts**, including after `/clear`, it gives Claude a short
+  reminder to put questions for you on the tracker, and lists what is still
+  outstanding for that folder. This happens in every session. The full text is
+  `STANDING_INSTRUCTION` in
+  [`hook.js`](skills/open-loops/scripts/src/hook.js).
+- **When you send a message**, it hands Claude any answers you gave on the
+  page. It does not store or send your message.
+- **When a session ends**, it notes that the session is over, so its answers
+  can go to the next one.
+
+Adding an item also starts the page server in the background and opens the
+page in your browser. `open-loops stop` ends the server.
+
+To be without the reminder in one session, tell Claude. To be without it
+everywhere, disable the plugin, or run `open-loops setup --remove`.
+
 ## Your data
 
 Everything is stored in `~/.claude/open-loops/` (change it with the
@@ -158,6 +191,12 @@ everything, run `open-loops stop` and delete that folder.
   something, if there is interest ([issue #1](https://github.com/danhee1012/open-loops/issues/1)).
 - A reminder when Claude asks something in chat that it did not add as an item.
 - Search and filters in History.
+
+## Help
+
+`open-loops status` shows what is running and how answers arrive. For
+questions, bugs and security reports, open an
+[issue](https://github.com/danhee1012/open-loops/issues).
 
 ## Development
 
