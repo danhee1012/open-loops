@@ -3,6 +3,7 @@ import {
   groupSessions, itemsForSession, resolveTheme, notifyState, notifyMessage,
   needsReload, freshQuestions, alertText, sessionState, draftFromAnswer, blockingFirst,
 } from './render.js';
+import { patchChildren } from './patch.js';
 
 const POLL_MS = 2000;
 const KIND_LABELS = { confirm: 'Yes or no', question: 'Choice', feedback: 'Feedback' };
@@ -175,6 +176,7 @@ function replyBox(item, placeholder) {
     placeholder,
     'aria-label': placeholder,
     'data-key': `${item.id}:text`,
+    'data-keep': `${item.id}:text`,
     oninput: (event) => {
       setDraft(item.id, { text: event.target.value });
       syncSendButton(item);
@@ -283,10 +285,12 @@ function artifactPanel(item, artifact, index) {
   if (!view.expanded.has(key)) return null;
   const url = artifactUrl(item, artifact);
   let body;
+  // Still loading: not kept, so the next redraw can put the text in.
+  const ready = ['image', 'html'].includes(artifact.type) || view.contents.has(key);
   if (artifact.type === 'image') body = imagePanel(key, url, artifact.name);
   else if (artifact.type === 'html') body = h('iframe', { src: url, sandbox: 'allow-scripts', title: artifact.name });
   else body = textPanel(key, item, artifact);
-  return h('div', { class: 'panel' }, h('div', { class: 'panel-name', text: artifact.name }), body);
+  return h('div', { class: 'panel', 'data-keep': ready ? `${key}:panel` : null }, h('div', { class: 'panel-name', text: artifact.name }), body);
 }
 
 function artifactChip(item, artifact, index) {
@@ -541,7 +545,7 @@ function captureFocus() {
 function restoreFocus(focus) {
   if (!focus) return;
   const node = document.querySelector(`[data-key="${CSS.escape(focus.key)}"]`);
-  if (!node) return;
+  if (!node || node === document.activeElement) return;
   node.focus({ preventScroll: true });
   if (focus.start !== null) node.setSelectionRange(focus.start, focus.end);
 }
@@ -549,7 +553,9 @@ function restoreFocus(focus) {
 function render() {
   if (!view.data) return;
   const focus = captureFocus();
-  document.getElementById('app').replaceChildren(...build(view.data).filter(Boolean));
+  // Open artifacts stay as they are, and so does the box being typed in (a redraw would break off Korean or Japanese input).
+  patchChildren(document.getElementById('app'), build(view.data).filter(Boolean),
+    (node) => node.tagName !== 'TEXTAREA' || node === document.activeElement);
   // One shared start time, so a redraw does not make the session marks jump back to their first frame.
   for (const mark of document.getAnimations()) if (mark.animationName?.startsWith('mark-')) mark.startTime = 0;
   restoreFocus(focus);

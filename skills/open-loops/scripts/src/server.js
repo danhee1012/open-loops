@@ -27,6 +27,7 @@ const STATIC_FILES = Object.freeze({
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/render.js': ['render.js', 'text/javascript; charset=utf-8'],
+  '/patch.js': ['patch.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/logo.svg': ['logo.svg', 'image/svg+xml'],
 });
@@ -159,7 +160,8 @@ function createWaitRoom(holdMs) {
     return found;
   };
   const listening = () => waiters().size;
-  const sessions = () => [...new Set([...waiters().values()].filter(Boolean))];
+  // Sorted, so a wait that asks again does not look like a change to the page.
+  const sessions = () => [...new Set([...waiters().values()].filter(Boolean))].sort();
 
   /** Resolves true when a notification arrives, false when the hold time passes or the caller leaves. */
   const hold = (id, session, res) => new Promise((resolve) => {
