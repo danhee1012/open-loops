@@ -3,7 +3,8 @@
 [![tests](https://github.com/danhee1012/open-loops/actions/workflows/test.yml/badge.svg)](https://github.com/danhee1012/open-loops/actions/workflows/test.yml)
 
 A skill for Claude Code that keeps track of what Claude is waiting on you
-for. Install it as a plain skill or as a plugin.
+for. [See it on one page](https://danhee1012.github.io/open-loops/), or go
+straight to [Install](#install).
 
 Long sessions bury the important part: the confirmations, questions, and
 requests for feedback you still owe an answer on. Open Loops moves each of
@@ -28,45 +29,62 @@ answers go back to Claude.
 
 ## Install
 
-Needs Node.js 18 or newer. Works on macOS and Linux.
-
-### As a skill
-
-```
-npx skills add danhee1012/open-loops -g
-```
-
-`-g` installs it for every project, in `~/.claude/skills/`. Without it the
-skill goes into the current project's `.claude/skills/` folder.
-
-Or copy the `skills/open-loops` folder into `~/.claude/skills/`. The folder is
-complete on its own: the instructions, the program, and the page.
-
-A skill cannot run anything by itself, so Claude collects your answers when it
-next checks. To have them delivered at the start of every turn, and to have
-Claude use the tracker in every session without being asked, run this once:
-
-```
-node ~/.claude/skills/open-loops/scripts/bin/open-loops setup
-```
-
-It adds three hooks to your Claude Code settings file and nothing else.
-`open-loops setup --remove` takes them out again.
+Needs Node.js 18 or newer. Works on macOS and Linux. Install it as a plugin
+(recommended) or as a plain skill, not both.
 
 ### As a plugin
+
+Type these in Claude Code, one at a time:
 
 ```
 /plugin marketplace add danhee1012/open-loops
 /plugin install open-loops@open-loops
 ```
 
-The plugin brings the same skill plus the hooks, so there is no setup step,
-and adds `/open-loops:open` to reopen the page. Use one or the other, not
-both.
+Then start a new session. That is all: the plugin brings the skill and the
+hooks that deliver your answers, and adds `/open-loops:open` to reopen the
+page.
 
-Either way, once the hooks are in place it is on in every session. To turn it
-off for one session, tell Claude; to turn it off for good, remove the skill
-(after `open-loops setup --remove`) or disable the plugin.
+From a terminal, `claude plugin marketplace add` and `claude plugin install`
+do the same.
+
+Open Loops is not in Anthropic's plugin directory, so searching there does not
+find it. The first command adds this repository as the place to install from.
+
+To update, run these in a terminal, then start a new session:
+
+```
+claude plugin marketplace update open-loops
+claude plugin update open-loops@open-loops
+```
+
+To remove it, run `/plugin uninstall open-loops@open-loops`.
+
+### As a skill
+
+```
+npx skills add danhee1012/open-loops -g
+node ~/.claude/skills/open-loops/scripts/bin/open-loops setup
+```
+
+The first command installs it for every project, in `~/.claude/skills/`.
+Without `-g` it goes into the current project's `.claude/skills/` folder. You
+can also copy the `skills/open-loops` folder there yourself; it is complete on
+its own.
+
+The second command, `open-loops setup`, adds three hooks to your Claude Code
+settings file and nothing else. They deliver your answers at the start of
+every turn and have Claude use the tracker in every session. Without them,
+Claude collects your answers when it next checks.
+
+To update, run the first command again. To remove it, run
+`open-loops setup --remove`, then delete the skill folder.
+
+### Turning it off
+
+Once the hooks are in place it is on in every session. To turn it off for one
+session, tell Claude. To turn it off for good, disable the plugin or remove
+the skill.
 
 ## Using it
 

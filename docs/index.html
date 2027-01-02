@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Loops: answer Claude Code's questions on one page</title>
+<meta name="description" content="A Claude Code plugin that puts every question Claude is waiting on you for on one local page, next to the files you need to judge it.">
+<link rel="canonical" href="https://danhee1012.github.io/open-loops/">
+<meta property="og:title" content="Open Loops">
+<meta property="og:description" content="Every question Claude is waiting on you for, on one local page.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://danhee1012.github.io/open-loops/">
+<meta property="og:image" content="https://danhee1012.github.io/open-loops/demo-poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23e2a312' stroke-width='9' stroke-linecap='round' stroke-dasharray='100 38.23' transform='rotate(-52 32 32)'/%3E%3C/svg%3E">
+<style>
+/* Colours and type are the tracker page's own, so the site looks like the tool. */
+:root {
+  --paper: #f7f5f0; --surface: #fff; --ink: #1f1d1a; --muted: #6b675f; --line: #e3dfd6;
+  --ring: #e2a312; --done: #2c8c68; --link: #2f55d4;
+  --serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1f1e1c; --surface: #2a2927; --ink: #ecebe6; --muted: #a39f96; --line: #3b3936;
+    --done: #5cc79b; --link: #9db4ff;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 var(--sans); }
+main, footer { width: min(1100px, 100% - 40px); margin-inline: auto; }
+a { color: var(--link); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 4px; }
+h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(40px, 6.4vw, 72px); line-height: 1.04; }
+h2 { font-size: 32px; line-height: 1.2; }
+h3 { font-size: 17px; margin: 0; }
+p { margin: 0; max-width: 62ch; }
+code { font: 0.9em var(--mono); }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 56px; align-items: center; padding: 72px 0 56px; }
+.hero p { margin-top: 24px; font-size: 20px; line-height: 1.5; max-width: 46ch; }
+
+/* The mark: open while it waits for you, closed once you have the install command. */
+.mark { width: 100%; display: block; }
+.mark circle {
+  fill: none; stroke: var(--ring); stroke-width: 9; stroke-linecap: round;
+  stroke-dasharray: 100 38.23; transform: rotate(-52deg); transform-origin: 32px 32px;
+  transition: stroke-dasharray 0.7s ease, transform 0.7s ease, stroke 0.7s ease;
+}
+.closed .mark circle { stroke: var(--done); stroke-dasharray: 138.23 0; transform: rotate(38deg); }
+
+.install { margin-top: 32px; max-width: 560px; }
+.command {
+  display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 8px 8px 8px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+}
+.command code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; line-height: 1.4; }
+button {
+  flex: none; min-width: 84px; padding: 9px 14px; border: 0; border-radius: 7px; cursor: pointer;
+  background: var(--ink); color: var(--paper); font: 600 14px/1.3 var(--sans);
+}
+button:hover { opacity: 0.86; }
+.hero .note { margin-top: 12px; font-size: 15px; max-width: none; color: var(--muted); }
+#status { min-height: 1.5em; } /* Room for the message, so nothing moves when it appears. */
+
+video { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+
+section { padding-top: 88px; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 28px 0 0; padding: 0; list-style: none; }
+.steps p, dd { color: var(--muted); }
+.steps p { margin-top: 6px; }
+.split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 56px; }
+dl { margin: 0; }
+dl > div + div { margin-top: 24px; }
+dt { font-weight: 600; }
+dd { margin: 4px 0 0; max-width: 62ch; }
+footer { margin-top: 96px; padding: 24px 0 48px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 15px; }
+
+@media (max-width: 820px) {
+  .hero { grid-template-columns: 1fr; gap: 28px; padding: 40px 0; }
+  .mark { width: 96px; order: -1; margin-left: -8px; }
+  .steps, .split { grid-template-columns: 1fr; gap: 28px; }
+  section { padding-top: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { .mark circle { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="hero" id="hero">
+    <div>
+      <h1>Claude asked you something. It’s still waiting.</h1>
+      <p>Open Loops is a Claude Code plugin. It moves every question, approval and request for feedback out of the chat and onto one page on your computer.</p>
+      <div class="install">
+        <h3>Type these in Claude Code, one at a time</h3>
+        <div class="command"><code>/plugin marketplace add danhee1012/open-loops</code><button type="button" aria-label="Copy the first command">Copy</button></div>
+        <div class="command"><code>/plugin install open-loops@open-loops</code><button type="button" aria-label="Copy the second command">Copy</button></div>
+        <p class="note">Free and open source. Needs Node.js 18 or newer, on macOS or Linux.</p>
+        <p class="note" role="status" id="status"></p>
+      </div>
+    </div>
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22"/></svg>
+  </div>
+
+  <video controls muted loop playsinline preload="metadata" width="1100" height="720" poster="demo-poster.jpg"
+    aria-label="Screen recording: answering Claude's questions on the page, approving two at once, pressing Notify Claude, and Claude receiving the answers">
+    <source src="demo.mp4" type="video/mp4">
+  </video>
+
+  <section>
+    <h2>From question to answer</h2>
+    <ol class="steps">
+      <li><h3>Claude adds a question</h3><p>One item per decision, with the mockup, diff or file you need to judge it.</p></li>
+      <li><h3>You answer on the page</h3><p>Approve, reject, pick an option or type a reply, in any order.</p></li>
+      <li><h3>You press Notify Claude</h3><p>If Claude is waiting, it carries on right away. If not, it gets your answers with your next message.</p></li>
+    </ol>
+  </section>
+
+  <section class="split">
+    <h2>Good to know</h2>
+    <dl>
+      <div><dt>Questions survive <code>/clear</code></dt><dd>They are files on your disk, so clearing the chat or restarting does not lose them.</dd></div>
+      <div><dt>Every session is on the same page</dt><dd>Questions are grouped by the session that asked, and each answer goes back to that session.</dd></div>
+      <div><dt>It stays on your computer</dt><dd>The page runs on localhost. Open Loops uploads nothing and has no account. Claude receives your answers, as it does anything you type to it.</dd></div>
+      <div><dt>It adds three hooks</dt><dd>They remind Claude to use the page, hand over your answers, and note when a session ends. Disable the plugin to turn them off.</dd></div>
+      <div><dt>Prefer a plain skill?</dt><dd>The <a href="https://github.com/danhee1012/open-loops#as-a-skill">README</a> covers installing without the plugin.</dd></div>
+    </dl>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/danhee1012/open-loops">Source on GitHub</a>
+  <a href="https://github.com/danhee1012/open-loops/issues">Report a problem</a>
+  <a href="https://github.com/danhee1012/open-loops/blob/main/LICENSE">MIT license</a>
+</footer>
+<script>
+  const status = document.getElementById('status');
+  const buttons = [...document.querySelectorAll('.command button')];
+  const copied = new Set();
+  for (const button of buttons) {
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+      } catch {
+        status.textContent = 'Your browser blocked copying. Select the command and copy it yourself.';
+        return;
+      }
+      copied.add(button);
+      buttons.forEach((other) => { other.textContent = other === button ? 'Copied' : 'Copy'; });
+      const isDone = copied.size === buttons.length;
+      document.getElementById('hero').classList.toggle('closed', isDone);
+      status.textContent = isDone ? 'That’s both. Run them in Claude Code and the loop is closed.' : 'Copied. Paste it into Claude Code, then copy the other one.';
+    });
+  }
+  if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    document.querySelector('video').play().catch(() => {}); // Autoplay may be blocked; the controls still work.
+  }
+</script>
+</body>
+</html>
